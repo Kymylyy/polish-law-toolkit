@@ -1,0 +1,46 @@
+# Próba: czy runner GitHuba sam pobierze i odczyta akt z API ELI Sejmu.
+name: Próba pobierania aktu
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe-dane]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: probe
+          POSTGRES_DB: sejm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      POLISH_LAW_TOOLKIT_DATABASE_URL: postgresql+psycopg://postgres:probe@127.0.0.1:5432/sejm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dostęp do API ELI i PDF
+        run: |
+          curl -sS -o /dev/null -w "ELI metadane: HTTP %{http_code}\n" https://api.sejm.gov.pl/eli/acts/DU/1992/86
+          curl -sS -o /tmp/a.pdf -w "PDF tekstu ujednoliconego: HTTP %{http_code}, %{size_download} B\n" https://api.sejm.gov.pl/eli/acts/DU/1992/86/text/U/D19920086Lj.pdf || true
+          curl -sS -o /dev/null -w "ELI changes: HTTP %{http_code}\n" "https://api.sejm.gov.pl/eli/changes/acts?since=2026-12-01T00:00:00"
+      - name: Instalacja
+        run: pip install .
+      - name: Migracja
+        run: python -m polish_law_toolkit migrate
+      - name: Import jednego aktu
+        run: python -m polish_law_toolkit import "Dz.U. 1992 nr 21 poz. 86"
+      - name: Co jest w bazie
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          c = psycopg.connect(os.environ["POLISH_LAW_TOOLKIT_DATABASE_URL"].replace("+psycopg", ""))
+          for t in ("acts", "act_texts", "units"):
+              print(t, c.execute(f"select count(*) from {t}").fetchone()[0])
+          PY
