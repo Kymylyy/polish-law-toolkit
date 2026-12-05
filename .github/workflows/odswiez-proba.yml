@@ -1,0 +1,76 @@
+# Próba: akty z dane/akty.txt pobierają się, odczytują i zapisują jako dane statyczne bez udziału człowieka.
+# Wynik nie trafia do żadnej gałęzi: jest artefaktem przebiegu (próba, nie publikacja).
+name: Odświeżenie danych (próba)
+on:
+  workflow_dispatch:
+    inputs:
+      ile:
+        description: "Ile pierwszych aktów z listy (0 = wszystkie)"
+        default: "0"
+  schedule:
+    - cron: "17 3 * * *"
+  push:
+    branches: [claude/project-thread-p0iqkx]
+jobs:
+  odswiez:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: probe
+          POSTGRES_DB: sejm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      POLISH_LAW_TOOLKIT_DATABASE_URL: postgresql+psycopg://postgres:probe@127.0.0.1:5432/sejm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalacja i migracja
+        run: |
+          pip install .
+          python -m polish_law_toolkit migrate
+      - name: Zmiany w ELI od wczoraj
+        run: |
+          since=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%S)
+          curl -sS "https://api.sejm.gov.pl/eli/changes/acts?since=$since" | python -c "import json,sys; d=json.load(sys.stdin); print('zmienionych aktów w ELI od', '$since', ':', len(d.get('items', d)) if isinstance(d, (dict, list)) else '?')"
+      - name: Import i odczyt aktów
+        run: |
+          start=$(date +%s)
+          grep -v '^\s*#' dane/akty.txt | sed 's/#.*//; s/[[:space:]]*$//' | grep . > /tmp/lista.txt
+          n="${{ github.event.inputs.ile || '0' }}"
+          if [ "$n" != "0" ]; then head -n "$n" /tmp/lista.txt > /tmp/l2 && mv /tmp/l2 /tmp/lista.txt; fi
+          wc -l /tmp/lista.txt
+          while IFS= read -r akt; do
+            echo "::group::$akt"
+            python -m polish_law_toolkit import "$akt" || echo "::warning::import nieudany: $akt"
+            python -m polish_law_toolkit ujednolicone sprawdz "$akt" || echo "::warning::sprawdz nieudane: $akt"
+            echo "::endgroup::"
+          done < /tmp/lista.txt
+          echo "czas importu i odczytu: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Budowa danych statycznych
+        run: |
+          start=$(date +%s)
+          python -m polish_law_toolkit dane budowa --lista /tmp/lista.txt --do dane-statyczne
+          echo "czas budowy: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sh dane-statyczne | tee -a "$GITHUB_STEP_SUMMARY"
+          find dane-statyczne -type f | wc -l
+          head -30 dane-statyczne/llms.txt
+      - name: Zrzut bazy (stan na kolejny przebieg)
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          pg_dump "postgresql://postgres:probe@127.0.0.1:5432/sejm" -Fc -f stan.dump
+          ls -l stan.dump
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dane-statyczne
+          path: |
+            dane-statyczne
+            stan.dump
