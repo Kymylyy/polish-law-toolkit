@@ -65,6 +65,14 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def interface_in_polish(monkeypatch):
+    """The tests read Polish pages.  A published copy greets a newcomer in English
+    (`i18n.SHIPPED_LANGUAGE`), so the language is pinned here, in the source tree and
+    in the copy alike; the tests of the choice itself set their own."""
+    monkeypatch.setenv("POLISH_LAW_TOOLKIT_LANGUAGE", "pl")
+
+
+@pytest.fixture(autouse=True)
 def jobs_in_process(monkeypatch):
     """Run job bodies on a thread of this process, not in a child.
 

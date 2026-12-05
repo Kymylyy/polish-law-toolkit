@@ -15,6 +15,7 @@ from ..eli_client import TEXT_TYPE_LABELS
 from ..provenance import STAGES
 
 from .. import modules
+from . import english
 from .commands.database import cmd_kopia, cmd_migrate, cmd_pamiec, cmd_pliki, cmd_przenies
 from .commands.modules import register as register_modules
 from .commands.imports import cmd_import
@@ -34,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="polish_law_toolkit",
         description="Import Polish legal acts from the Sejm ELI API into PostgreSQL and browse them.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=textwrap.dedent(__doc__ or ""),
+        epilog=textwrap.dedent(__doc__ or "") + "\n" + english.epilog(),
     )
     parser.add_argument("--data-dir", help="Where to keep the database and the download cache")
     sub = parser.add_subparsers(dest="command", required=True)

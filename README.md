@@ -1,67 +1,71 @@
 # polish-law-toolkit
 
-**Program do pobierania i ekstrakcji danych o polskim prawie.**
-*A tool for downloading and extracting structured data on Polish law.*
+**A tool for downloading and extracting structured data on Polish law.**
+*(Polish original: Program do pobierania i ekstrakcji danych o polskim prawie.)*
 
-Pobiera akty z oficjalnego [API ELI Sejmu](https://api.sejm.gov.pl/eli_pl.html),
-wydobywa z nich tekst i strukturę (artykuł, ustęp, punkt, litera), zapisuje
-w bazie PostgreSQL i eksportuje do dalszego przetwarzania. Ma też interfejs
-do czytania i kontroli wyniku.
+It downloads acts from the official [ELI API of the Sejm](https://api.sejm.gov.pl/eli_pl.html),
+extracts their text and structure (article, paragraph, point, letter), stores them in a
+PostgreSQL database and exports them for further processing. It also has an interface for
+reading the result and checking it.
 
 ```
-źródło (API ELI, PDF)  →  pobieranie  →  ekstrakcja  →  baza PostgreSQL  →  eksport
-                                         (jednostki      (wyszukiwanie,     (HTML, JSONL,
-                                          redakcyjne,     kontrola,          Markdown dla
-                                          kontrola)       czytanie)          programów i AI)
+source (ELI API, PDF)  →  download  →  extraction  →  PostgreSQL  →  export
+                                        (editorial     (search,       (HTML, JSONL,
+                                         units,         checks,        Markdown for
+                                         checks)        reading)       programs and AI)
 ```
 
-> **Bez mocy urzędowej.** To narzędzie do czytania i przetwarzania, nie źródło
-> prawa. Tekst aktu program odczytuje z pliku PDF tekstu ujednoliconego i może
-> się pomylić. Wiążące są wyłącznie teksty ogłoszone w Dzienniku Ustaw i
-> Monitorze Polskim. Kontrolę odczytu wykonuje program, ale o tym, czy
-> wynik jest wierny, rozstrzyga człowiek porównujący go z PDF-em.
+> **No official force.** This is a tool for reading and processing, not a source of
+> law. The program reads the text of an act from the PDF of the consolidated text and may
+> be wrong. Only the texts published in the Journal of Laws (Dziennik Ustaw) and the
+> Monitor Polski are binding. The program checks its own reading, but whether the
+> result is faithful is for a person to decide by comparing it with the PDF.
 
-## Do czego to służy
+## What it is for
 
-To narzędzie dla tych, którzy chcą mieć polskie prawo jako dane, a nie jako PDF-y:
-badaczy, programistów, twórców narzędzi prawniczych i modeli językowych.
+For people who want Polish law as data rather than as PDFs: researchers, developers,
+authors of legal tools and of language-model applications.
 
-Kancelaria Sejmu publikuje tekst ujednolicony ustawy (aktualne brzmienie ze
-wszystkimi zmianami) wyłącznie jako PDF. Z PDF-a trudno cytować, szukać i
-przetwarzać. `polish_law_toolkit`:
+The Chancellery of the Sejm publishes the consolidated text of an act (the current
+wording with all amendments) only as a PDF, which is hard to quote, search and
+process. `polish_law_toolkit`:
 
-* pobiera akt i jego tekst ujednolicony z API ELI,
-* czyta PDF i dzieli tekst na jednostki redakcyjne według zasad techniki
-  prawodawczej (część, księga, tytuł, dział, rozdział, oddział, artykuł,
-  paragraf, ustęp, punkt, litera, tiret),
-* sprawdza, czy odczyt jest wierny: pokazuje każdą różnicę względem PDF-a obok
-  oryginału i niczego nie ukrywa,
-* co kilkanaście godzin sprawdza u źródła, czy Kancelaria nie opublikowała
-  nowszego tekstu, i archiwizuje każdy pobrany PDF,
-* serwuje stronę do czytania aktu, wyszukiwania w przepisach i przeglądania
-  tego, co wymaga uwagi.
+* downloads an act and its consolidated text from the ELI API,
+* reads the PDF and splits the text into editorial units following the rules of Polish
+  legislative drafting (part, book, title, division, chapter, section, article,
+  paragraph, point, letter, indent),
+* checks whether the reading is faithful: it shows every difference from the PDF next to
+  the original and hides nothing,
+* every few hours asks the source whether the Chancellery has published a newer text,
+  and archives every PDF it downloads,
+* serves a page for reading an act, searching the provisions and reviewing what needs
+  attention.
 
-Cytat każdej jednostki jest pełny i jednoznaczny, np. `art. 1 ust. 3 pkt 1a lit. b`.
+The citation of every unit is complete and unambiguous, e.g. `art. 1 ust. 3 pkt 1a lit. b`.
 
-## Szybki start
+## Quick start
 
-Potrzebujesz Pythona 3.11 lub nowszego i PostgreSQL (baza i rola: niżej).
+You need Python 3.11 or newer and PostgreSQL (database and role: below).
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env                          # uzupełnij adres bazy
-python -m polish_law_toolkit migrate                    # zakłada schemat bazy
-python -m polish_law_toolkit import "Dz.U. 1992 nr 21 poz. 86"   # ustawa o CIT
-python -m polish_law_toolkit serve                      # http://127.0.0.1:8000
+pip install .                                 # or: pip install -r requirements.txt
+cp .env.example .env                          # fill in the database address
+python -m polish_law_toolkit migrate          # creates the database schema
+python -m polish_law_toolkit import "Dz.U. 1992 nr 21 poz. 86"   # the CIT act
+python -m polish_law_toolkit serve            # http://127.0.0.1:8000
 ```
 
-### Baza danych
+The interface is in **English by default**; the language switch in the page header
+selects Polish. The text of an act is never translated, only the interface around it.
+To start in Polish set `POLISH_LAW_TOOLKIT_LANGUAGE=pl` in `.env`. Messages printed by
+the command line are still in Polish.
 
-Raz, ręcznie, załóż rolę z prawem tworzenia baz (testy tworzą własne) i dwie
-bazy. Sortowanie `C` daje stabilny porządek `ORDER BY`, a ustawienia
-znakowe decydują o tym, jak `lower()` składa polskie litery i jak wyszukiwanie
-dzieli słowa, więc podaj polskie (`pl_PL.UTF-8` w Linuksie,
-`Polish_Poland.1250` w Windows):
+### Database
+
+Once, by hand, create a role allowed to create databases (the tests create their own) and
+two databases. The `C` collation gives a stable `ORDER BY`, while the character settings decide
+how `lower()` folds Polish letters and how search splits words, so give a Polish one
+(`pl_PL.UTF-8` on Linux, `Polish_Poland.1250` on Windows):
 
 ```sql
 CREATE ROLE sejm LOGIN CREATEDB PASSWORD '...';
@@ -71,127 +75,141 @@ CREATE DATABASE sejm_test OWNER sejm TEMPLATE template0 ENCODING 'UTF8'
     LC_COLLATE 'C' LC_CTYPE 'pl_PL.UTF-8';
 ```
 
-Adresy trafiają do pliku `.env` (jest ignorowany przez git):
+The addresses go into the `.env` file (ignored by git):
 
 ```
-POLISH_LAW_TOOLKIT_DATABASE_URL=postgresql+psycopg://sejm:HASLO@127.0.0.1:5432/sejm
-POLISH_LAW_TOOLKIT_TEST_DATABASE_URL=postgresql+psycopg://sejm:HASLO@127.0.0.1:5432/sejm_test
+POLISH_LAW_TOOLKIT_DATABASE_URL=postgresql+psycopg://sejm:PASSWORD@127.0.0.1:5432/sejm
+POLISH_LAW_TOOLKIT_TEST_DATABASE_URL=postgresql+psycopg://sejm:PASSWORD@127.0.0.1:5432/sejm_test
 ```
 
-Kiedy polecenie kończy się komunikatem „Nie można połączyć się z bazą”, zwykle
-nie działa serwer PostgreSQL, a nie adres jest zły.
+**SQLite is not supported as a working database**: the program needs PostgreSQL (full-text
+search, concurrent jobs and the migrations all rely on it). A database from an early version
+that lived in a SQLite file can be moved into PostgreSQL once with
+`python -m polish_law_toolkit transfer-sqlite FILE.sqlite3` (`przenies`).
 
-## Najczęstsze polecenia
+When a command ends with "Nie można połączyć się z bazą" (cannot connect to the database),
+the PostgreSQL server is usually not running; the address is rarely wrong.
+
+## Common commands
 
 ```bash
-python -m polish_law_toolkit find "podatek"                  # szukaj aktów w API ELI
-python -m polish_law_toolkit import "Dz.U. 1992 nr 21 poz. 86"   # pobierz i przetwórz akt
-python -m polish_law_toolkit list                            # co jest w bazie
-python -m polish_law_toolkit search "stawka podatku"         # wyszukiwanie w przepisach
-python -m polish_law_toolkit show "Dz.U. 1992 nr 21 poz. 86" # akt albo jego gałąź
-python -m polish_law_toolkit verify                          # ponowna kontrola odczytu
-python -m polish_law_toolkit ujednolicone sprawdz            # czy u źródła jest nowszy tekst
-python -m polish_law_toolkit export DU/1992/86 --zip         # akt jako statyczny HTML
-python -m polish_law_toolkit kopia                           # kopia bazy (pg_dump)
-python -m polish_law_toolkit --help                          # wszystkie polecenia
+python -m polish_law_toolkit find "podatek"                  # search acts in the ELI API
+python -m polish_law_toolkit import "Dz.U. 1992 nr 21 poz. 86"   # download and process an act
+python -m polish_law_toolkit list                            # what is in the database
+python -m polish_law_toolkit search "stawka podatku"         # search the provisions
+python -m polish_law_toolkit show "Dz.U. 1992 nr 21 poz. 86" # an act or one of its branches
+python -m polish_law_toolkit verify                          # check the reading again
+python -m polish_law_toolkit consolidated check              # is there a newer text at the source
+python -m polish_law_toolkit export DU/1992/86 --zip         # an act as static HTML
+python -m polish_law_toolkit backup                          # database backup (pg_dump)
+python -m polish_law_toolkit --help                          # all commands
 ```
 
-Opis każdego polecenia, etapów importu i działania odczytu PDF-a jest w
-[referencji technicznej](docs-public/referencja.md) (po angielsku). Jak program czyta akt,
-co sprawdza i co poprawia sam, opisuje [osobny dokument](docs-public/teksty-ujednolicone.md).
+Some commands have Polish names (`kopia`, `ujednolicone sprawdz`, `moduly zainstaluj`).
+Each has an English equivalent (`backup`, `consolidated check`, `modules install`); both
+work, and `python -m polish_law_toolkit --help` ends with the full table.
 
-## Interfejs
+Every command, the import stages and how the PDF is read are described in the
+[technical reference](docs-public/referencja.md) (in English). How the program reads an
+act, what it checks and what it corrects by itself is in [a separate document](docs-public/teksty-ujednolicone.md)
+(in Polish).
 
-`python -m polish_law_toolkit serve` uruchamia stronę pod adresem `http://127.0.0.1:8000`:
+## Interface
 
-* **Teksty ujednolicone** — bieżący tekst każdego aktu i lista plików PDF, które
-  źródło opublikowało,
-* **akt na jednej stronie** ze spisem treści i odnośnikami do jednostek,
-* **Stan i działania** — co program ma z aktu, czego brakuje i jeden przycisk,
-  który pobiera albo odtwarza daną część,
-* **Do przejrzenia** — kolejki rzeczy wymagających człowieka,
-* **Kontrola** — każda różnica względem PDF-a obok oryginału, z możliwością
-  zatwierdzania i poprawiania odczytu,
-* **wyszukiwarka** po przepisach i **kolejka zadań** pobierania,
-* **Ustawienia** — moduły, kopie bazy, pamięć.
+`python -m polish_law_toolkit serve` starts a site at `http://127.0.0.1:8000`:
 
-## Eksport
+* **Consolidated texts** — the current text of every act and the list of PDF files the
+  source has published,
+* **an act on one page** with a table of contents and links to its units,
+* **State and actions** — what the program holds of an act, what is missing, and one
+  button that downloads or rebuilds a given part,
+* **To review** — queues of things that need a person,
+* **Check** — every difference from the PDF next to the original, with the option to
+  approve and to correct the reading,
+* **search** over the provisions and the **job queue** of downloads,
+* **Settings** — modules, database backups, memory.
 
-* `export` zapisuje akt razem z kontrolą jako statyczny HTML do przeglądania
-  bez serwera.
-* `eksport ai` (moduł `eksport`) zapisuje teksty ujednolicone jako JSONL,
-  Markdown i manifest: jednostka redakcyjna to jeden rekord z pełnym cytatem
-  i wskazaniem jednostki nadrzędnej, gotowy do przetwarzania maszynowego albo
-  do wklejenia modelowi językowemu ([opis formatu](docs-public/eksport-dla-ai.md)).
-* `/api` (moduł `api`) udostępnia akty, wyszukiwanie i eksport innym programom
-  po HTTP; spis tras jest pod `/api` ([opis](docs-public/api.md)).
+## Export
 
-## Moduły
+* `export` writes an act together with its check as static HTML, to browse without a
+  server.
+* `ai-export write` (`eksport ai`, module `eksport`) writes the consolidated texts as JSONL, Markdown and a
+  manifest: an editorial unit is one record with its full citation and its parent unit,
+  ready for machine processing or for pasting into a language model
+  ([format description](docs-public/eksport-dla-ai.md), in Polish).
+* `/api` (module `api`) offers acts, search and export to other programs over HTTP; the
+  list of routes is at `/api` ([description](docs-public/api.md), in Polish).
 
-Program to rdzeń i moduły. Rdzeń odczytuje PDF do jednostek redakcyjnych,
-zapisuje je, kontroluje i serwuje. Moduł dokłada własną funkcję: tabele, strony,
-polecenia i etapy importu, i mieszka w jednym katalogu pod `polish_law_toolkit/modules/`.
-Rdzeń nie zna modułów z nazwy: pyta rejestr, co jest w katalogu, więc instalacja
-bez któregoś modułu po prostu go nie ma, bez błędu i bez pustych stron.
+## Modules
 
-W podstawowej instalacji działa moduł **unified** (tekst ujednolicony tak, jak
-serwuje go źródło: sprawdzany według harmonogramu i archiwizowany). Pozostałe
-moduły instaluje się świadomie:
+The program is a core and modules. The core reads the PDF into editorial units, stores
+them, checks them and serves them. A module adds a function of its own: tables, pages,
+commands and import stages, and lives in one directory under `polish_law_toolkit/modules/`.
+The core does not know the modules by name: it asks a registry what is in the directory,
+so an installation without a module simply does not have it, with no error and no empty
+pages.
+
+The default installation has the modules **unified** (the consolidated text as the source
+serves it: checked on a schedule and archived), **eksport** (export for AI), **api** and
+**harvest** (bulk download). They are installed on a fresh database by `migrate`. Other
+modules, if you add any, are installed deliberately:
 
 ```bash
-python -m polish_law_toolkit moduly lista
-python -m polish_law_toolkit moduly zainstaluj <nazwa>
-python -m polish_law_toolkit moduly wlacz <nazwa>
-python -m polish_law_toolkit moduly wylacz <nazwa>      # schemat i dane zostają
+python -m polish_law_toolkit modules list
+python -m polish_law_toolkit modules install <name>
+python -m polish_law_toolkit modules enable <name>
+python -m polish_law_toolkit modules disable <name>    # schema and data stay
 ```
 
-To samo robi panel w Ustawienia → Moduły. Każda zmiana schematu poprzedza kopia
-bazy. Jak napisać własny moduł, opisuje [poradnik](docs-public/pisanie-modulow.md).
+The panel under Settings → Modules does the same. A backup of the database precedes every
+schema change. How to write your own module is in the [guide](docs-public/pisanie-modulow.md) (in Polish).
 
-## Znane ograniczenia
+## Known limitations
 
-* **Załączniki nie są rozbijane.** To najczęściej tabele, nie proza; każdy
-  „Załącznik nr N” jest jedną jednostką z zachowanymi podziałami wierszy.
-* **Noty na marginesie są przybliżone.** Kancelaria drukuje w wąskiej kolumnie
-  uwagi o zmianach, które jeszcze nie weszły w życie. Program je odczytuje,
-  ale kolejność wierszy bywa niedokładna, gdy dwie kolumny leżą obok siebie.
-* **Kodeksy dają tysiące rutynowych różnic**, głównie przez indeksy górne
-  (`[1]` w PDF-ie, `¹` w bazie). Zatwierdza się je rodzajami, nie pojedynczo.
-* **Jeden podział wiersza na tysiąc bywa niejednoznaczny**, zwłaszcza łącznik
-  na końcu wiersza (`po-uczeniem`).
-* **Skład źródła bywa błędny**, np. brak spacji po numerze ustępu. Parser to
-  toleruje, ale takie usterki znajduje się czytając wynik.
-* **HTML starszych aktów jest odrzucany, nie importowany po cichu**, bo niesie
-  tekst pierwotny, a nie obowiązujący.
+* **Annexes are not broken up.** They are mostly tables, not prose; each "Załącznik nr N"
+  (annex no. N) is one unit with its line breaks kept.
+* **Margin notes are approximate.** The Chancellery prints notes about amendments that
+  have not entered into force yet in a narrow column. The program reads them, but the
+  order of lines can be inexact when two columns lie side by side.
+* **Codes produce thousands of routine differences**, mostly because of superscripts
+  (`[1]` in the PDF, `¹` in the database). They are approved by kind, not one by one.
+* **One line break in a thousand can be ambiguous**, especially a hyphen at the end of a
+  line (`po-uczeniem`).
+* **The typesetting of the source is sometimes wrong**, e.g. a missing space after a
+  paragraph number. The parser tolerates it, but such flaws are found by reading the result.
+* **The HTML of older acts is rejected, not imported silently**, because it carries the
+  original text, not the one in force.
 
-## Testy
+## Tests
 
 ```bash
-python -m pytest                  # cała suita
-python -m pytest -m "not slow"    # bez testów uruchamiających procesy potomne
+python -m pytest                  # the whole suite
+python -m pytest -m "not slow"    # without the tests that start child processes
 ```
 
-Suita nie korzysta z internetu, ale wymaga lokalnego PostgreSQL:
-`POLISH_LAW_TOOLKIT_TEST_DATABASE_URL` wskazuje serwer, a każdy przebieg tworzy na nim
-własną bazę i usuwa ją po sobie. Brak adresu jest błędem, nie pominięciem.
-Oczekiwania co do struktury są sprawdzane na prawdziwym brzmieniu przepisów
-trzech aktów zbudowanych bardzo różnie: ustawy o CIT, ustawy o VAT i Kodeksu
-postępowania cywilnego. Fragmenty ich PDF-ów leżą w `tests/fixtures/`.
+The suite does not use the internet but needs a local PostgreSQL:
+`POLISH_LAW_TOOLKIT_TEST_DATABASE_URL` points at the server, and every run creates its own
+database on it and removes it afterwards. A missing address is an error, not a skip.
+Expectations about structure are checked on the real wording of three acts built very
+differently: the CIT act, the VAT act and the Code of Civil Procedure. Excerpts of their
+PDFs are in `tests/fixtures/`.
 
-## Licencje i źródło danych
+## Licences and the source of the data
 
-Licencja jest przypisana do **modułu**, nie do całego repozytorium (zob. [COPYRIGHTS.md](COPYRIGHTS.md)):
+The licence belongs to a **module**, not to the whole repository (see [COPYRIGHTS.md](COPYRIGHTS.md)):
 
-| część | licencja |
+| part | licence |
 | --- | --- |
-| rdzeń | [Apache 2.0](LICENSE) |
-| `unified`, teksty ujednolicone | [Apache 2.0](LICENSE) |
-| `eksport`, eksport dla AI | [Apache 2.0](LICENSE) |
-| `api`, spis usług API | [Apache 2.0](LICENSE) |
+| core | [Apache 2.0](LICENSE) |
+| `unified`, consolidated texts | [Apache 2.0](LICENSE) |
+| `eksport`, export for AI | [Apache 2.0](LICENSE) |
+| `api`, list of API services | [Apache 2.0](LICENSE) |
+| `harvest`, bulk download | [Apache 2.0](LICENSE) |
 
-Informacja o autorstwie, którą Apache 2.0 każe zachować, jest w pliku [NOTICE](NOTICE). Moduły spoza tego
-repozytorium, jeśli ktoś je do programu dołoży, mają własne licencje. Licencje obejmują kod. Nie obejmują tekstów aktów prawnych,
-które program pobiera ani które leżą w `tests/fixtures/` jako fragmenty: akty
-prawne i inne urzędowe dokumenty nie podlegają prawu autorskiemu (art. 4 pkt 2
-ustawy o prawie autorskim i prawach pokrewnych). Dane pochodzą z API ELI Sejmu
-Rzeczypospolitej Polskiej i podlegają regulaminowi tej usługi.
+The attribution notice that Apache 2.0 requires you to keep is in [NOTICE](NOTICE). Modules
+that are not in this repository, if someone adds them to the program, have licences of their
+own. The licences cover the code. They do not cover the texts of legal acts that the
+program downloads or that lie in `tests/fixtures/` as excerpts: acts of law and other
+official documents are not subject to copyright (art. 4 point 2 of the Polish Act on
+Copyright and Related Rights). The data comes from the ELI API of the Sejm of the Republic
+of Poland and is subject to the terms of that service.

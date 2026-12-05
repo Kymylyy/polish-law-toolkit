@@ -32,7 +32,11 @@ def _use_utf8_console() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     _use_utf8_console()
-    args = build_parser().parse_args(argv)
+    import sys as _sys
+
+    from .english import translate
+
+    args = build_parser().parse_args(translate(_sys.argv[1:] if argv is None else argv))
     _follow_module_states()
     refusal = _module_refusal(getattr(args, "command", None))
     if refusal:

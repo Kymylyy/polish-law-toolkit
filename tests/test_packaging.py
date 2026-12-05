@@ -68,3 +68,62 @@ def test_a_fresh_database_gets_the_public_modules_without_anybody_installing_the
     installed = set(schema.read_state(url)) - {"core"}
     for name in ("unified", "eksport", "api", "harvest"):
         assert modules.has(name) and name in installed
+
+
+@pytest.mark.skipif(shutil.which("git") is None or not (ROOT / ".git").exists(),
+                    reason="the tree is read from git, and this copy is not a checkout")
+def test_the_interface_is_polish_in_the_source_and_english_in_the_copy(tmp_path, monkeypatch):
+    from polish_law_toolkit import i18n
+
+    monkeypatch.delenv("POLISH_LAW_TOOLKIT_LANGUAGE", raising=False)
+    assert i18n.SHIPPED_LANGUAGE == "pl"
+    publication.build(tmp_path / "copy", [], revision=None)
+    copied = (tmp_path / "copy" / publication.LANGUAGE_FILE).read_text(encoding="utf-8")
+    assert publication.PUBLIC_LANGUAGE_LINE in copied
+    assert publication.SOURCE_LANGUAGE_LINE not in copied
+
+
+def test_the_environment_chooses_the_language_a_newcomer_gets(monkeypatch):
+    from polish_law_toolkit import i18n
+
+    monkeypatch.setenv("POLISH_LAW_TOOLKIT_LANGUAGE", "en")
+    assert i18n.choose(None) == "en" and i18n.choose("xx") == "en"
+    assert i18n.choose("pl") == "pl"
+    monkeypatch.setenv("POLISH_LAW_TOOLKIT_LANGUAGE", "klingon")
+    assert i18n.choose(None) == i18n.SHIPPED_LANGUAGE
+
+
+def test_the_english_command_words_reach_the_polish_commands():
+    from polish_law_toolkit.cli.english import translate
+
+    assert translate(["backup"]) == ["kopia"]
+    assert translate(["modules", "install", "api"]) == ["moduly", "zainstaluj", "api"]
+    assert translate(["consolidated", "favorites", "add", "DU/1992/86"]) == [
+        "ujednolicone", "ulubione", "dodaj", "DU/1992/86"]
+    assert translate(["download", "pause"]) == ["pobieranie", "pauza"]
+    # The Polish words keep working, and what is not a command word is left alone.
+    assert translate(["ujednolicone", "sprawdz", "status"]) == ["ujednolicone", "sprawdz", "status"]
+    assert translate(["ai-export", "write", "--format", "jsonl"]) == [
+        "eksport", "ai", "--format", "jsonl"]
+    assert translate(["import", "Dz.U. 1992 nr 21 poz. 86"]) == ["import", "Dz.U. 1992 nr 21 poz. 86"]
+
+
+def test_every_english_command_word_names_a_command_the_parser_knows():
+    import argparse
+
+    from polish_law_toolkit.cli.english import TREE
+    from polish_law_toolkit.cli.parser import build_parser
+
+    def commands(parser):
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                return action.choices
+        return {}
+
+    top = commands(build_parser())
+    for polish, (_english, below) in TREE.items():
+        if polish not in top:
+            continue            # a module this installation does not have
+        known = commands(top[polish])
+        for sub in below:
+            assert not known or sub in known, f"{polish} {sub}"
