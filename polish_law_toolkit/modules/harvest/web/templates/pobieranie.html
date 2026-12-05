@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Pobieranie masowe — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_zadania_zakladki.html" %}
+<h1>{{ tr("Pobieranie masowe") }}</h1>
+<p class="lead">{{ tr("Program sam, w tle, ściąga teksty kolejnych aktów i co jakiś czas sprawdza, czy te, które masz, się nie zmieniły. Niżej wybierzesz, co ma pobierać, jak często i w jakich godzinach.") }}</p>
+
+{% if not seed_decided and seed_preview %}
+<div class="panel" style="border:2px solid var(--accent)">
+  <strong>{{ tr("Oznaczyć dotychczasowe akty jako ulubione?") }}</strong>
+  <p class="small">
+{{ tr("Ulubione to akty, na których Ci najbardziej zależy: program sprawdza je częściej (co %(harvest_interval_favorite_h)s h) i przed resztą. Masz %(w)s aktów pobranych ręcznie; mogą stać się ulubionymi od razu. Można to cofnąć:", harvest_interval_favorite_h=settings.harvest_interval_favorite_h, w=seed_preview.values() | sum) }} <span class="mono">{{ tr("ujednolicone ulubione usun --zrodlo seed") }}</span>.
+  </p>
+  <form method="post" action="/pobieranie/ulubione" style="display:inline">
+    <button name="decyzja" value="tak">{{ tr("Oznacz") }}</button>
+    <button name="decyzja" value="nie" class="ghost">{{ tr("Nie oznaczaj") }}</button>
+  </form>
+  <p class="small muted">{{ tr("Pobieranie nie ruszy, dopóki nie odpowiesz.") }}</p>
+</div>
+{% endif %}
+
+{# One card that answers "is it working, and how much is left", the way a download manager
+   does: what it is doing, the numbers in a sentence, when the next portion comes and how much
+   the source still allows this hour, and the two buttons.  It replaced the green verdict box,
+   the "Stan: AUTO GOTOWY" panel and six tiles that said the same in three registers. #}
+{% set p = plan %}
+{% set robi = running or (p and p.state == 'running') %}
+<div class="praca {{ 'teraz' if robi }}">
+  <div class="ikona{{ ' muted' if not robi }}" aria-hidden="true">{{ '⟳' if robi else ('⏸' if paused else '○') }}</div>
+  <div>
+    <h3>{% if robi %}{{ tr("Pobiera teraz") }}{% elif paused %}{{ tr("Wstrzymane przez Ciebie") }}{% elif p and p.verdict.level in ('stop', 'decide') %}{{ tr("Nie pobiera samo") }}{% else %}{{ tr("Czeka na następną porcję") }}{% endif %}</h3>
+    <div class="opis">
+      {% if robi and running and running.progress %}{{ running.progress[:1] | upper }}{{ running.progress[1:] }}. {% endif %}
+{{ tr("Do pobrania teraz: %(w)s", w=plural(counts.due, 'akt', 'akty', 'aktów')) }}{% if counts.due_favorites %} {{ tr("(w tym %(due_favorites)s ulubionych)", due_favorites=counts.due_favorites) }}{% endif %}{{ tr(", na później: %(w)s", w=counts.total - counts.due - counts.held) }}{% if counts.held %}, <span class="warn-text">{{ tr("odłożone po błędach: %(held)s", held=counts.held) }}</span>{% endif %}{{ tr(". Aktów w spisie: %(w)s.", w=catalog_size | liczba) }}
+</div>
+    <div class="kto">
+      {% if not robi %}{{ tr("Następna porcja: %(next_batch)s.", next_batch=next_batch) }} {% endif %}{{ tr("W tej godzinie wolno jeszcze %(left_hour)s z %(harvest_budget_hour)s żądań do źródła, dziś %(left_day)s z %(harvest_budget_day)s.", left_hour=allowance.left_hour, harvest_budget_hour=settings.harvest_budget_hour, left_day=allowance.left_day, harvest_budget_day=settings.harvest_budget_day) }}
+</div>
+    {% if p and p.verdict.level in ('stop', 'decide') %}<div class="small warn-text" style="margin-top:.3rem">{{ p.verdict.text }}</div>{% endif %}
+  </div>
+  <div class="akcje">
+    {% if p %}
+    {% set blocked = not p.can_start or p.paused %}
+    <form method="post" action="/pobieranie/uruchom"><input type="hidden" name="wroc" value="/pobieranie">
+      <button class="small" {% if blocked %}disabled title="{{ 'Już pobiera' if p.state == 'running' else 'Najpierw wznów' if p.paused else p.why or 'Teraz nie można uruchomić' }}"{% endif %}>{{ tr("Pobierz teraz") }}</button></form>
+    {% if p.can_pause %}<form method="post" action="/pobieranie/{{ 'wznow' if p.paused else 'pauza' }}"><input type="hidden" name="wroc" value="/pobieranie">
+      <button class="small ghost">{{ 'Wznów' if p.paused else 'Wstrzymaj' }}</button></form>{% endif %}
+    {% endif %}
+  </div>
+</div>
+<p class="small muted" style="max-width:62rem">
+{{ tr("Program bierze porcję (najwyżej %(harvest_batch)s aktów albo %(harvest_batch_seconds)s s), robi przerwę i bierze następną. Prace, które zlecisz sam, idą przed nim. Rytm zmienisz w zakładce", harvest_batch=settings.harvest_batch, harvest_batch_seconds=settings.harvest_batch_seconds) }} <a href="/harmonogram#plan-harvest-pobieranie">{{ tr("Rytm i limity") }}</a>.
+</p>
+
+{% if held_rows %}
+<div class="panel">
+  <strong>{{ tr("Odłożone po powtarzających się błędach (%(held)s)", held=counts.held) }}</strong>
+  <ul class="small">
+    {% for row in held_rows %}<li><span class="mono">{{ row.eli }}</span> — {{ row.last_error }}</li>{% endfor %}
+  </ul>
+  <form method="post" action="/pobieranie/wznow"><input type="hidden" name="wszystko" value="1">
+    <button>{{ tr("Spróbuj ponownie wszystkie odłożone") }}</button></form>
+</div>
+{% endif %}
+
+<h2 id="ustawienia">{{ tr("Ustawienia") }}</h2>
+{% macro pole(name) %}{% set bounds = limits[name] %}
+  {% if name == 'harvest_max_wave' %}
+  <p><label for="{{ name }}">{{ labels[name] }}</label><br>
+    <select id="{{ name }}" name="{{ name }}">
+      <option value="1" {{ 'selected' if settings[name] == 1 }}>{{ tr("tylko ustawy") }}</option>
+      <option value="2" {{ 'selected' if settings[name] == 2 }}>{{ tr("także inne akty z tekstem ujednoliconym") }}</option>
+      <option value="3" {{ 'selected' if settings[name] == 3 }}>{{ tr("także akty bez tekstu ujednoliconego (z pozostałymi tekstami aktu)") }}</option>
+    </select></p>
+  {% else %}
+  <p><label for="{{ name }}">{{ labels[name] }}</label><br>
+    <input type="number" id="{{ name }}" name="{{ name }}" min="{{ bounds[0] }}" max="{{ bounds[1] }}"
+           value="{{ settings[name] }}">
+    {% if hints[name] %}<br><span class="small muted">{{ hints[name] }}</span>{% endif %}</p>
+  {% endif %}
+{% endmacro %}
+{% set grouped = [] %}{% for _title, names in groups %}{% for n in names %}{% set _ = grouped.append(n) %}{% endfor %}{% endfor %}
+<form method="post" action="/pobieranie/zapisz" class="panel">
+  <div class="ustawienia-grupy">
+    {% for title, names in groups %}
+    <fieldset>
+      <legend>{{ title }}</legend>
+      {% for name in names if name in limits %}{{ pole(name) }}{% endfor %}
+      {% if title == 'Kiedy' %}
+      <p><label for="harvest_window">{{ tr("Tylko w godzinach") }}</label><br>
+        <input type="text" id="harvest_window" name="harvest_window" value="{{ settings.harvest_window }}" placeholder="{{ tr("np. 1-6") }}" size="8">
+        <br><span class="small muted">{{ tr("Czas tego komputera; puste = całą dobę.") }}</span></p>
+      {% endif %}
+    </fieldset>
+    {% endfor %}
+    {% set rest = limits.keys() | reject('in', grouped) | list %}
+    {% if rest %}<fieldset><legend>{{ tr("Inne") }}</legend>{% for name in rest %}{{ pole(name) }}{% endfor %}</fieldset>{% endif %}
+  </div>
+  <p style="margin:.8rem 0 0"><button>{{ tr("Zapisz ustawienia") }}</button></p>
+</form>
+<div class="panel small">
+  <strong>{{ tr("Lista aktów do pobrania") }}</strong> {{ tr("— program czyta ją ze spisów źródła co kilka dni.") }}
+<form method="post" action="/pobieranie/wykaz" style="display:inline;margin-left:.4rem">
+    <button class="ghost small" title="{{ tr("Czyta spisy od nowa i od razu uruchamia przebieg, bez czekania na godziny pobierania.") }}">{{ tr("Odczytaj spisy teraz") }}</button>
+  </form>
+</div>
+
+<h2>{{ tr("Historia i błędy") }}</h2>
+<div class="panel">
+  <strong>{{ tr("Ostatnie błędy") }}</strong>
+  <a class="small" href="/pobieranie/log">{{ tr("pełny log") }}</a> · <a class="small" href="/pobieranie/log?format=txt">{{ tr("pobierz jako tekst") }}</a>
+  {% if errors or run_failures %}
+    <ul class="small">
+      {% for row in errors %}<li><span class="mono">{{ row.eli }}</span> {{ tr("(%(kind)s, próba %(attempts)s", kind=row.kind, attempts=row.attempts) }}{% if row.state == 'wstrzymany' %}{{ tr(", odłożony") }}{% endif %}) — {{ row.last_error }}</li>{% endfor %}
+      {% for line in run_failures %}<li class="muted">{{ line }}</li>{% endfor %}
+    </ul>
+  {% else %}
+    <p class="small"><span class="badge ok">{{ tr("brak błędów") }}</span> {{ tr("Żaden akt nie skończył ostatnio błędem.") }}</p>
+  {% endif %}
+</div>
+
+<details class="panel">
+  <summary><strong>{{ tr("Log pobierania") }}</strong> <span class="small muted">{{ tr("— ostatnio obsłużone akty, najnowsze u góry") }}</span></summary>
+  <table class="small">
+    <thead><tr><th>{{ tr("Kiedy (czas lokalny)") }}</th><th>{{ tr("Akt") }}</th><th>{{ tr("Praca") }}</th><th>{{ tr("Wynik") }}</th></tr></thead>
+    <tbody>{% for row in recent %}
+      <tr><td class="mono">{{ row.local }}</td>
+          <td class="mono"><a href="/act/{{ row.eli }}">{{ row.eli }}</a></td>
+          <td>{{ row.kind }}</td><td>{{ row.last_outcome }}</td></tr>
+    {% else %}<tr><td colspan="4">{{ tr("Jeszcze nic nie pobrano.") }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>
+
+<details class="panel">
+  <summary><strong>{{ tr("Statystyki") }}</strong> <span class="small muted">{{ tr("— żądania do źródła w ostatniej dobie: %(usage_total)s", usage_total=usage_total) }}{% if throttled_total %}{{ tr(", odmów: %(throttled_total)s", throttled_total=throttled_total) }}{% endif %}</span></summary>
+  <p class="small">
+{{ tr("Wyniki ostatnich prób:") }}
+{% for name, n in outcomes.items() %}{{ name }}: {{ n }}{% if not loop.last %} · {% endif %}{% else %}{{ tr("jeszcze nic") }}{% endfor %}.
+  </p>
+  {% if usage %}
+  <table class="small">
+    <thead><tr><th>{{ tr("Godzina (czas lokalny)") }}</th><th>{{ tr("Żądań") }}</th><th>{{ tr("W tle") }}</th><th>{{ tr("Odmów") }}</th><th>{{ tr("MB") }}</th><th>{{ tr("Aktów obsłużonych") }}</th></tr></thead>
+    <tbody>{% for r in usage | reverse %}
+      <tr><td class="mono">{{ r.local }}</td><td>{{ r.requests }}</td>
+          <td>{{ r.background_requests }}</td><td>{{ r.throttled }}</td><td>{{ (r.bytes / 1048576) | round(1) }}</td><td>{{ r.acts }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+</details>
+
+<details class="panel">
+  <summary><strong>{{ tr("Ostatnie przebiegi") }}</strong></summary>
+  <ul class="small">
+    {% for run in runs %}
+    <li><a href="/importy/{{ run.id }}">{{ run.started_at[:16] | replace("T", " ") }}</a> — {{ run.status }}
+      {% set s = stats[loop.index0] %}{% if s %}
+        · {{ tr("pobranych %(a)s, zmienionych %(b)s, bez zmian %(c)s, błędów %(d)s, żądań %(e)s", a=s.get('pobranych', 0), b=s.get('zmienionych u źródła', 0), c=s.get('bez zmian', 0), d=s.get('błędów', 0), e=s.get('żądań do źródła', 0)) }}{% if s.get('przerwano') %} · {{ s['przerwano'] }}{% endif %}
+      {% endif %}</li>
+    {% else %}<li>{{ tr("Jeszcze nie było.") }}</li>{% endfor %}
+  </ul>
+</details>
+{% endblock %}

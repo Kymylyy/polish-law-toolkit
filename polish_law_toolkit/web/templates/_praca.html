@@ -1,0 +1,28 @@
+{# "Coś już to robi" - in one wording, used everywhere a state could be stale.
+
+   The application starts eleven different background jobs and then renders a
+   dozen badges that know nothing about them, so a person who had just pressed
+   "sprawdź" was told by the very next page that nobody had ever
+   checked.  The rule this macro exists to keep: a question a queued job is
+   about to answer is never shown as unanswered.
+
+   `job` is a row from `web/status.describe_run` - `jobs.labels` gives it
+   `title` and `detail`, and `queued` says whether it is working or still
+   behind another job on `jobs.import_lock`. #}
+{% macro praca(job) %}
+<a class="badge derived" href="/importy/{{ job.id }}"
+   title="{{ job.title }} — {{ job.detail }}{% if job.progress %} Teraz: {{ job.progress }}.{% endif %}"
+  >{{ 'w kolejce' if job.queued else 'w toku' }}: {{ job.title | lower }}</a>
+{%- endmacro %}
+
+{# The same fact as a sentence, where there is room for one - an empty state or
+   a panel, rather than a cell.  Says what is happening, and where to watch it. #}
+{% macro praca_zdanie(job) %}
+<span class="badge derived">{{ 'w kolejce' if job.queued else 'w toku' }}</span>
+{{ job.title }}{% if job.act %} — <span class="mono">{{ job.act | adres }}</span>{% endif %}.
+{{ job.detail }}
+{%- if job.queued %}
+{{ tr("Czeka, aż skończy się zadanie przed nim — długie zadania wykonują się po jednym.") }}
+{%- elif job.progress %} {{ tr("Teraz: %(progress)s.", progress=job.progress) }}{% endif %}
+<a href="/importy/{{ job.id }}">{{ tr("szczegóły →") }}</a>
+{%- endmacro %}

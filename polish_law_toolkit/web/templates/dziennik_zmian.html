@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dziennik zmian — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_ustawienia_zakladki.html" %}
+<h1>{{ tr("Dziennik zmian tekstów") }}</h1>
+<p class="muted small">
+{{ tr("Dla zaawansowanych: zapis tego, co program zrobił z tekstem przy każdym zapisie (pierwszy odczyt, ponowny odczyt, nowy plik ze źródła). Przydaje się, gdy porównujesz, jak zmienił się odczyt po aktualizacji programu. Do zwykłego czytania aktów nie jest potrzebny. Decyzje ludzi zapisuje") }} <a href="/ustawienia/dziennik">{{ tr("Dziennik decyzji") }}</a>.
+</p>
+
+{% if zapisano %}<p class="panel small">{{ zapisano }}</p>{% endif %}
+{% if not editable %}
+  <p class="panel small">{{ tr("Zmienia tu tylko administrator, więc to tylko podgląd.") }}</p>
+{% endif %}
+
+<div class="panel">
+  <p>
+    <strong>{{ tr("Stan:") }} {% if enabled %}{{ tr("włączony") }}{% else %}{{ tr("wyłączony") }}{% endif %}.</strong>
+{{ tr("Wpisów: %(total)s.", total=total) }}
+<span class="muted small">{{ tr("Włączony dziennik wydłuża import.") }}</span>
+  </p>
+  {% if editable %}
+  <form method="post" action="/ustawienia/dziennik-zmian/{{ 'wylacz' if enabled else 'wlacz' }}" style="display:inline">
+    <button type="submit">{% if enabled %}{{ tr("Wyłącz dziennik") }}{% else %}{{ tr("Włącz dziennik") }}{% endif %}</button>
+  </form>
+  <form method="post" action="/ustawienia/dziennik-zmian/wyczysc" style="display:inline; margin-left: 1em">
+    <label class="small"><input type="checkbox" name="potwierdz" value="tak"> {{ tr("usuń wszystkie wpisy") }}</label>
+    <button type="submit">{{ tr("Wyczyść") }}</button>
+  </form>
+  {% endif %}
+  <a href="/ustawienia/dziennik-zmian.csv{% if act %}?akt={{ act|urlencode }}{% endif %}" style="margin-left: 1em">{{ tr("Pobierz CSV") }}</a>
+</div>
+
+<form method="get" action="/ustawienia/dziennik-zmian" class="small">
+  <label>{{ tr("Akt (adres ELI, np.") }} <code>DU/1992/86</code>):
+    <input type="text" name="akt" value="{{ act }}" size="16"></label>
+  <button type="submit">{{ tr("Pokaż") }}</button>
+  {% if act %}<a href="/ustawienia/dziennik-zmian">{{ tr("wszystkie akty") }}</a>{% endif %}
+</form>
+
+{% if rows %}
+<table>
+  <thead><tr><th>{{ tr("Czas") }}</th><th>{{ tr("Akt") }}</th><th>{{ tr("Tekst") }}</th><th>{{ tr("Zdarzenie") }}</th><th>{{ tr("Parser przed → po") }}</th>
+    <th>{{ tr("Jednostek") }}</th><th>{{ tr("Dodane") }}</th><th>{{ tr("Ubyło") }}</th><th>{{ tr("Zmienione") }}</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>{{ row.at[:19]|replace('T', ' ') }}</td>
+      <td><a href="/ustawienia/dziennik-zmian?akt={{ row.act_eli|urlencode }}">{{ row.act_eli }}</a></td>
+      <td>{{ row.text_type }} <span class="muted small">{{ row.file_name or '' }}</span></td>
+      <td>{{ events.get(row.event, row.event) }}</td>
+      <td>{{ row.parser_before or '—' }} → {{ row.parser_version or '—' }}</td>
+      <td>{{ row.units_before if row.units_before is not none else '—' }} → {{ row.units_after }}</td>
+      <td>{{ row.added }}</td><td>{{ row.removed }}</td><td>{{ row.changed }}</td>
+    </tr>
+    {% if row.examples %}
+    <tr><td></td><td colspan="8">
+      <details><summary class="small">{{ tr("przykłady (%(w)s)", w=row.examples|length) }}</summary>
+        <ul class="small">
+        {% for ex in row.examples %}
+          <li><code>{{ ex.path }}</code> — {{ ex.co }}
+            {% if ex.przed %}<br><span class="muted">{{ tr("przed:") }}</span> {{ ex.przed }}{% endif %}
+            {% if ex.po %}<br><span class="muted">{{ tr("po:") }}</span> {{ ex.po }}{% endif %}</li>
+        {% endfor %}
+        </ul>
+      </details>
+    </td></tr>
+    {% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+{% if total > rows|length and not act %}<p class="muted small">{{ tr("Pokazano %(w)s najnowszych z %(total)s; całość w CSV.", w=rows|length, total=total) }}</p>{% endif %}
+{% else %}
+<p class="muted">{% if enabled %}{{ tr("Brak wpisów. Pojawią się przy następnym zapisie tekstu.") }}{% else %}{{ tr("Dziennik jest wyłączony i nic w nim nie ma.") }}{% endif %}</p>
+{% endif %}
+{% endblock %}

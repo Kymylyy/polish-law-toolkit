@@ -1,0 +1,143 @@
+{# The version bar of the tekst-ujednolicony area, in place of `_version_bar.html`'s.
+
+   There is no date here and no rendition: an act's tekst ujednolicony is
+   chosen by its number, one of the PDFs the source has served
+   (`unified.registry`).  What the bar must say is which one is on screen,
+   whether it is the one the source serves now, and - the thing a reader
+   cannot see for themselves - whether the source has something newer that has
+   not been read yet.  A period is when the file was *seen*, never when it was
+   published; the wording below keeps to that. #}
+{% set u = nav.u %}
+<div class="panel version-bar obszar-u-wersja">
+  {# The strip that says which of the act's texts is on screen: the act's source
+     texts in the order the law was made, then a sentence naming the one being
+     read and where it came from.  Every form this area reads is a file the
+     source served and the program only read; a text the program built itself
+     (one a module builds out of others) is never one of them, and the strip
+     says so with a link to where those live. #}
+  {% set on = u.on_screen %}
+  <div class="tekst-aktu" id="tekst-aktu">
+    <div class="ta-head"><strong>{{ tr("Tekst aktu") }}</strong>
+      <span class="small muted">{{ plural(u.axis | length, "tekst ze źródła", "teksty ze źródła", "tekstów ze źródła") }}</span></div>
+    <div class="ta-wrap">
+    <button type="button" class="ghost ta-arrow" data-dir="-1" aria-label="{{ tr("Starsze teksty") }}" title="{{ tr("Starsze teksty") }}" hidden>‹</button>
+    <nav class="ta-axis" aria-label="{{ tr("Teksty tego aktu") }}" tabindex="0">
+      {% for n in u.axis %}
+        {% if not loop.first %}<span class="ta-seg"></span>{% endif %}
+        <a class="ta-node{{ ' on' if n.active }}" href="{{ n.href }}" {% if n.active %}aria-current="true"{% endif %}>
+          <span class="ta-dot"></span><span class="ta-lbl">{{ n.label }}</span>
+          {% if n.date %}<span class="ta-dt">{{ n.date }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+    <button type="button" class="ghost ta-arrow" data-dir="1" aria-label="{{ tr("Nowsze teksty") }}" title="{{ tr("Nowsze teksty") }}" hidden>›</button>
+    </div>
+    <script>
+    (function () {
+      var root = document.getElementById("tekst-aktu");
+      var axis = root && root.querySelector(".ta-axis");
+      if (!axis) return;
+      var arrows = root.querySelectorAll(".ta-arrow");
+      function sync() {
+        var over = axis.scrollWidth > axis.clientWidth + 1;
+        arrows[0].hidden = !over || axis.scrollLeft <= 0;
+        arrows[1].hidden = !over || axis.scrollLeft + axis.clientWidth >= axis.scrollWidth - 1;
+      }
+      sync();
+      axis.scrollTo({left: axis.scrollWidth, behavior: "instant"});
+      arrows.forEach(function (b) {
+        b.addEventListener("click", function () {
+          axis.scrollBy({left: b.dataset.dir * axis.clientWidth * 0.8});
+        });
+      });
+      axis.addEventListener("scroll", sync);
+      window.addEventListener("resize", sync);
+      sync();
+    })();
+    </script>
+    {% if on %}
+    <div class="ta-now">
+      <p style="margin:0"><strong>{{ tr("Oglądasz: %(w)s", w=on.title | lower | capitalize) }}{% if u.archival %} {{ tr("(wersja archiwalna)") }}{% endif %}</strong>
+        {% if not on.official %}<span class="muted">{{ tr("· bez mocy urzędowej") }}</span>
+        {% else %}<span class="muted">{{ tr("· tekst ogłoszony, odczytany z PDF") }}</span>{% endif %}</p>
+      <p class="small" style="margin:.2rem 0 0"><strong>{{ tr("Skąd ten tekst:") }}</strong> {{ on.origin }}</p>
+      {% if not u.forms | selectattr('label', 'equalto', 'Tekst ujednolicony') | list %}
+      <p class="small muted" style="margin:.2rem 0 0">{{ tr("Akt nie ma (jeszcze) tekstu ujednoliconego Kancelarii Sejmu, więc otwiera się najlepszym, jaki program ma.") }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+    <p class="small muted ta-foot">{{ tr("Linia ciągła: tekst ze źródła.") }}
+{% for tab in u.extra_tabs %}<a href="{{ nav.base }}{{ tab.suffix }}">{{ tab.label }} ({{ tab.badge }})</a> {% endfor %}
+      {% if nav.switch %}· <a href="{{ nav.switch[1] }}" title="{{ tr("Wersje, które program zbudował sam; nie są tekstem ze źródła.") }}">{{ nav.switch[0] }}</a>{% endif %}</p>
+  </div>
+  {% if u.other_form %}
+  <p class="small muted" style="margin:0">
+{{ tr("Wiążący jest tekst ogłoszony w Dzienniku Ustaw, nie ten odczyt z PDF.") }}
+</p>
+  {% elif u.count %}
+  <form class="search" method="get">
+    {% for key, value in request.query_params.multi_items() if key != 'wersja' %}
+      <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    <label class="small muted" style="align-self:center" for="wersja-u">{{ tr("wersja") }}</label>
+    <select id="wersja-u" name="wersja">
+      {% for p in u.publications if p.text_id %}
+        <option value="{{ p.ordinal }}" {{ 'selected' if p.ordinal == u.ordinal }}>{{ p.ordinal }}{{
+          (' — ' ~ tr('bieżąca')) if p.ordinal == u.current_ordinal }} · {{ tr("widziana od %(w)s", w=p.first_seen_at[:10]) }}</option>
+      {% endfor %}
+    </select>
+    <button class="ghost" type="submit">{{ tr("Pokaż") }}</button>
+    <span style="flex:1"></span>
+    <span class="small" style="align-self:center">
+      <span class="badge" title="{{ tr("Tekst ujednolicony Kancelarii Sejmu — PDF pobrany z adresu aktu. Opracowanie bez mocy urzędowej; wiążący jest tekst ogłoszony w Dzienniku Ustaw.") }}">{{ tr("tekst ujednolicony") }}</span>
+      <span class="muted">{{ tr("· bez mocy urzędowej ·") }}</span>
+{{ tr("wersja") }} <strong>{{ u.ordinal or '—' }}</strong> z {{ u.count }}
+      {% if u.chosen %}
+{{ tr("· u źródła od") }} <span class="mono">{{ u.chosen.first_seen_at[:10] }}</span>
+        {% if u.chosen.last_seen_at[:10] != u.chosen.first_seen_at[:10] %}{{ tr("do") }} <span class="mono">{{ u.chosen.last_seen_at[:10] }}</span>{% endif %}
+        {% if u.chosen.seen_estimated %}<span class="muted" title="{{ tr("Ta wersja była już w programie, zanim zaczęto sprawdzać źródło — data jest datą odczytu, nie udostępnienia.") }}">{{ tr("(data odczytu)") }}</span>{% endif %}
+      {% endif %}
+    </span>
+  </form>
+  {% else %}
+  <p class="small muted" style="margin:0">
+{{ tr("Źródła jeszcze nie sprawdzano, więc nie ma rejestru wersji tego tekstu.") }}
+<a href="{{ nav.url('/zrodlo') }}">{{ tr("Aktualność u źródła →") }}</a>
+  </p>
+  {% endif %}
+  {# "Ten dokument": what is on screen in one line, and the actions that belong to it. #}
+  {% if not u.other_form %}
+  <p class="small" style="margin:.6rem 0 0" id="ten-dokument">
+    <span class="muted">{{ tr("Ten dokument:") }}</span> {{ tr("tekst ujednolicony") }}
+{% if u.last_check %}{{ tr("· sprawdzono") }} <span class="mono">{{ u.last_check.checked_at[:16] | replace("T", " ") }}</span>{% endif %}
+    · <form method="post" action="{{ nav.base }}/sprawdz" style="display:inline"><button class="ghost small" type="submit">{{ tr("Sprawdź u źródła teraz") }}</button></form>
+    · <a href="{{ nav.base }}/eksport">{{ tr("Eksport →") }}</a>
+  </p>
+  {% endif %}
+  {% if u.archival %}
+    <p class="small err" style="margin:.6rem 0 0">
+{{ tr("Czytasz wersję archiwalną — najnowsza to wersja %(current_ordinal)s.", current_ordinal=u.current_ordinal) }}
+<a href="{{ nav.base }}">{{ tr("wróć do wersji bieżącej →") }}</a>
+{{ tr("Kontrola i eksport dotyczą tej, którą widzisz.") }}
+</p>
+  {% endif %}
+  {% if u.newer_waiting %}
+    <form method="post" action="{{ nav.base }}/odczytaj" style="margin:.6rem 0 0">
+      <p class="small" style="margin:0">
+        <span class="badge warn">{{ tr("nowsza wersja") }}</span>
+{{ tr("Źródło udostępnia wersję %(ordinal)s, którą pobrano i zarchiwizowano, ale jeszcze nie odczytano.", ordinal=u.newer_waiting.ordinal) }}
+<button type="submit">{{ tr("Odczytaj teraz") }}</button>
+      </p>
+    </form>
+  {% endif %}
+  {# The number on the "Kontrola" tab, not the count of failed checks: the bar
+     sits under that tab and once said 6 beside its 18. #}
+  {% if nav.attention_total %}
+    <p class="small" style="margin:.6rem 0 0; color:#9a6700">
+{{ tr("Kontrola tej wersji: %(attention_total)s do przejrzenia", attention_total=nav.attention_total) }}{% if nav.attention_parts | length > 1 %} ({% for n, one, few, many in nav.attention_parts %}{{ plural(n, one, few, many) }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{{ tr(". Tekst jest czytelny — warto tylko wiedzieć, co zgłoszono.") }}
+{# Not on the summary itself, where the link led back to the page it was on. #}
+      {% if not request.url.path.endswith('/kontrola') %}
+      <a href="{{ nav.url('/kontrola') }}">{{ tr("zobacz kontrolę →") }}</a>{% endif %}
+    </p>
+  {% endif %}
+</div>

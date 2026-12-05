@@ -1,0 +1,99 @@
+{# What a finished run actually did.
+
+   A run that reads nothing and a run that reads three hundred acts both end as
+   "zakończony", and until now the page said only that.  The figures are already
+   on file - `import_runs.stats_json`, written by every job - so this shows
+   them, failures included: an act whose PDF could not be read is named, not
+   just counted, because a number alone does not say which reading is missing.
+
+   Every key is rendered, not only the ones this file happens to know a Polish
+   caption for.  `labels` renames; it no longer *selects*.  The version that
+   selected showed nothing at all after a job that wrote eight keys of its own,
+   none of which were in the list - so a person who had just rebuilt 148
+   versions was handed an empty table.  A job must not be able to report into
+   a void by choosing a key nobody added here.
+
+   The captions and the specially shaped keys of the jobs a module adds come
+   from that module (`run_figure_labels`, `run_figure_special`), and so do the
+   rows and notes for them (the `run_figure_rows` and `run_figure_notes`
+   slots). #}
+{% set stored = run.stats_json | fromjson %}
+{% set figures = stored if stored is mapping else {} %}
+{% if figures %}
+  {% set labels = dict(run_figure_labels(), **{
+    'note':              'uwaga',
+    'anulowano zadan':   'anulowane pytania',
+  }) %}
+  {# The parser's own measurements.  Real, and worth keeping, but they are
+     about how a PDF was read rather than about what the run achieved - so
+     they go under a disclosure instead of ahead of the figures a person came
+     for.  Hidden is not the same as dropped: the version this replaces simply
+     did not render any key it had no caption for, so a derive run reported
+     nothing at all. #}
+  {% set parser_stats = ['unit_counts', 'total_units', 'title_lines',
+                         'indent_ladder', 'pages', 'body_lines', 'annex_lines',
+                         'footnotes'] %}
+  {# Their captions: the keys are the parser's own field names, in English. #}
+  {% set parser_labels = {
+    'unit_counts': 'jednostki według rodzaju', 'total_units': 'jednostek łącznie',
+    'title_lines': 'wiersze tytułu', 'indent_ladder': 'poziomy wcięć',
+    'pages': 'strony', 'body_lines': 'wiersze tekstu',
+    'annex_lines': 'wiersze załączników', 'footnotes': 'przypisy',
+  } %}
+  {# The one-letter rendition codes, as the reader knows the texts. #}
+  {% set renditions = rendition_names() %}
+  {# Keys with a shape of their own, rendered below rather than as a number. #}
+  {% set module_special = run_figure_special() %}
+  {% set special = ['nieodczytane', 'etapy', 'dziennik', 'akty', 'plan', 'pobierz'] + module_special | list %}
+  {% set unread = figures.get('nieodczytane') or [] %}
+  {% set plain = figures.keys() | reject('in', parser_stats) | reject('in', special) | list %}
+  {% if plain or figures.keys() | select('in', module_special) | list %}
+  <table class="small" style="margin:.6rem 0">
+    <tbody>
+    {# Known keys first, in the order above, so the familiar runs keep their
+       familiar shape; then whatever else the job wrote, under its own name. #}
+    {% for key, label in labels.items() %}
+      {% if figures.get(key) is not none %}
+      <tr><td>{{ label }}</td><td class="mono">{% if key == 'plik' and figures.get('pobierz') and not eksport(request)
+        %}<a href="{{ figures['pobierz'] }}">{{ figures[key] }}</a>{% else %}{{ figures[key] }}{% endif %}</td></tr>
+      {% endif %}
+    {% endfor %}
+    {% for key, value in figures.items() %}
+      {% if key not in labels and key not in special and key not in parser_stats %}
+      <tr><td>{{ key }}</td>
+          <td class="mono">{% if key == 'plik' and figures.get('pobierz') and not eksport(request)
+            %}<a href="{{ figures['pobierz'] }}">{{ value }}</a>{% elif value is string or value is number
+            %}{{ value }}{% elif value is mapping %}{{ value | tojson }}{%
+            else %}{{ value | join(', ') }}{% endif %}</td></tr>
+      {% endif %}
+    {% endfor %}
+    {% for fragment in fragments('run_figure_rows') %}{% include fragment %}{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% for fragment in fragments('run_figure_notes') %}{% include fragment %}{% endfor %}
+  {% set shown_parser = figures.keys() | select('in', parser_stats) | list %}
+  {% if shown_parser %}
+  <details class="small">
+    <summary class="muted">{{ tr("jak odczytano PDF (%(w)s)", w=plural(shown_parser | length, "miara", "miary", "miar")) }}</summary>
+    <table class="small" style="margin:.4rem 0">
+      <tbody>
+        {% for key in parser_stats if figures.get(key) is not none %}
+        <tr><td>{{ parser_labels.get(key, key) }}</td>
+            <td class="mono">{% if figures[key] is string or figures[key] is number
+              %}{{ figures[key] }}{% elif figures[key] is mapping
+              %}{{ figures[key] | tojson }}{% else %}{{ figures[key] | join(', ') }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+  {% if unread %}
+    <p class="small err" style="margin:.6rem 0 .2rem">
+{{ tr("Nie odczytano tych aktów:") }}
+</p>
+    <ul class="small mono" style="margin:0">
+      {% for entry in unread %}<li>{{ entry }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+{% endif %}

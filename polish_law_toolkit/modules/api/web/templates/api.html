@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("API dla programistów — Polskie prawo") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("API dla programistów") }}</h1>
+<p class="muted small">
+{{ tr("Te same dane co w programie, dla innych programów (JSON przez HTTP). Bez logowania, tylko z tego komputera. Teksty nie mają mocy urzędowej.") }}
+</p>
+
+<div class="panel">
+  <h2 style="margin-top:0">{{ tr("Start") }}</h2>
+  <p class="small">
+{{ tr("Spis tras jako JSON:") }} <span class="mono">{{ tr("curl http://127.0.0.1:8000/api") }}</span>{{ tr(". Opis w formacie OpenAPI:") }} <a class="mono" href="/api/openapi.json">{{ tr("/api/openapi.json") }}</a>.
+  </p>
+  <p class="small muted">
+{{ tr("Dokumentacja do wypróbowania:") }} <a href="/api/docs">{{ tr("/api/docs") }}</a> {{ tr("(wymaga internetu).") }}
+</p>
+</div>
+
+{% if katalog.pominiete %}
+<div class="panel err">
+  <p class="small">{{ tr("Pominięte (nazwa zajęta albo niedozwolona):") }}</p>
+  <ul class="small">{% for line in katalog.pominiete %}<li>{{ line }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% for usluga in katalog.uslugi %}
+<div class="panel">
+  <h2 style="margin-top:0">{{ usluga.etykieta }}
+  </h2>
+  {% if usluga.opis %}<p class="small muted">{{ usluga.opis }}</p>{% endif %}
+  {% if usluga.trasy %}
+  <table>
+    <thead><tr><th>{{ tr("Metoda") }}</th><th>{{ tr("Ścieżka") }}</th><th>{{ tr("Co robi") }}</th><th>{{ tr("Parametry") }}</th></tr></thead>
+    <tbody>
+      {% for t in usluga.trasy %}
+      <tr>
+        <td class="mono small">{{ t.metoda }}</td>
+        <td class="mono small">{{ t.sciezka }}</td>
+        <td class="small">{{ t.opis or '—' }}</td>
+        <td class="mono small">{% for q in t.w_zapytaniu %}{{ q.nazwa }}{% if q.wymagany %}*{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small muted">{{ tr("Brak tras.") }}</p>
+  {% endif %}
+</div>
+{% endfor %}
+<p class="small muted">{{ tr("* wymagany.") }}</p>
+{% endblock %}

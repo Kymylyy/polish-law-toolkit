@@ -1,0 +1,399 @@
+{% extends "base.html" %}
+{% from "_etapy.html" import etapy as pasek %}
+{% block title %}{{ tr("Polskie akty prawne — Polskie prawo") }}{% endblock %}
+{% block content %}
+{# What other modules add beside an act's file links comes through two slots (`fragments`):
+   `lista_akt_pliki` in a row's actions, `lista_akt_pliki_dokument` in the documents' table.
+   Each template sees the row as `r` and `page`. #}
+
+<h1>{{ tr("Polskie akty prawne") }}</h1>
+<p class="muted small" style="margin:.2rem 0 .4rem">
+{{ tr("Jeden wiersz to jeden akt.") }}
+{% for fragment in fragments('lista_wstep') %}{% include fragment %}{% endfor %}
+</p>
+{# The legend of the chips, once and in words: the tooltips alone were the only key, and a phone has none. #}
+<p class="small legenda-znakow" style="margin:0 0 .6rem">
+  <span class="badge">U</span> {{ tr("tekst ujednolicony (Kancelaria Sejmu, bez mocy urzędowej) ·") }}
+{% for fragment in fragments('lista_legenda') %}{% include fragment %}{% endfor %}
+{{ tr("Wyszarzony znaczek = akt nie ma tego dokumentu.") }}
+</p>
+
+{% if error %}<p class="panel err">{{ error }}</p>{% endif %}
+
+{# The list is what a reader comes for, so it is the first thing on the screen:
+   adding an act is one button that opens its form, and the tools that act on the
+   whole library are a page of their own with one status line here. #}
+<div class="pasek-biblioteki" style="display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:center; margin:.2rem 0 .4rem">
+<details class="dodaj-akt"{% if not rows and not q and not f.ulubione and not f.rodzaj %} open{% endif %}>
+  <summary class="przycisk"><strong>{{ tr("+ Dodaj akt") }}</strong></summary>
+  <div class="panel" style="margin-top:.4rem">
+  <p class="small muted" style="margin:0 0 .6rem">
+{{ tr("Wpisz adres, żeby pobrać tekst, albo nazwę, żeby poszukać.") }}
+</p>
+  <form class="search" method="post" action="/import">
+    <input type="hidden" name="zakres" value="tekst-ujednolicony">
+    <input type="hidden" name="wroc" value="/ujednolicone">
+    <input type="text" name="reference" required aria-label="{{ tr("Dz.U. 1997 nr 78 poz. 483 albo DU/1997/483") }}" placeholder="{{ tr("Dz.U. 1997 nr 78 poz. 483 albo DU/1997/483") }}">
+    <button type="submit">{{ tr("Pobierz tekst") }}</button>
+    {% for fragment in fragments('lista_dodaj') %}{% include fragment %}{% endfor %}
+  </form>
+  <form class="search" method="get" action="/ujednolicone/szukaj" style="margin-top:.6rem">
+    <input type="search" name="nazwa" required aria-label="{{ tr("Szukaj po nazwie: konstytucja, kpc") }}" placeholder="{{ tr("…albo nazwa: konstytucja, kpc") }}">
+    <button type="submit">{{ tr("Szukaj") }}</button>
+  </form>
+  </div>
+</details>
+<span class="small">
+  <form method="post" action="/ujednolicone/sprawdz" style="display:inline"><button class="ghost small" type="submit" title="{{ tr("Pyta źródło o nowsze teksty wszystkich aktów w bazie i wczytuje je (trwa długo, w tle).") }}">{{ tr("↻ Aktualizuj wszystkie") }}</button></form>
+  {% if waiting %}<form method="post" action="/ujednolicone/odczytaj" style="display:inline"><button class="ghost small" type="submit">{{ tr("Odczytaj wszystkie czekające (%(waiting)s)", waiting=waiting) }}</button></form>{% endif %}
+  <span class="muted">·</span>
+  <a href="/ujednolicone/zarzadzanie">{{ tr("Zarządzanie biblioteką") }}</a>
+  <span class="muted">·</span>
+  <a href="/ujednolicone/lista.csv{{ '?' ~ request.url.query if request.url.query }}" title="{{ tr("Wszystkie pasujące akty, nie tylko ta strona.") }}">{{ tr("Pobierz listę (CSV)") }}</a>
+  <span class="muted">·
+    {% if schedule.enabled %}{{ tr("sprawdzanie co %(w)s h", w=schedule.hours | liczba) }}
+{% elif schedule.delegated %}{{ tr("sprawdzanie według kolejki") }}
+{% else %}{{ tr("automatyczne sprawdzanie wyłączone") }}{% endif %}
+    {% if schedule.running and running %}· <a href="/importy/{{ running.id }}">{{ tr("trwa") }}</a>{% endif %}
+  </span>
+  {% if schedule.late %}· <span class="badge warn">{{ tr("zalega") }}</span>{% endif %}
+  {% if waiting %}· <span class="badge">{{ tr("czeka na odczyt: %(waiting)s", waiting=waiting) }}</span>{% endif %}
+  {% if outdated.wszystkie %}· <span class="muted">{{ tr("do ponownego odczytu: %(wszystkie)s", wszystkie=outdated.wszystkie) }}</span>{% endif %}
+</span>
+</div>
+
+<style>
+  /* "Dodaj akt" is a button that opens its form, drawn as the site's buttons are. */
+  .dodaj-akt > summary.przycisk { display: inline-block; list-style: none; padding: .45rem .9rem;
+    border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  .dodaj-akt > summary.przycisk::-webkit-details-marker { display: none; }
+  .dodaj-akt[open] { flex-basis: 100%; }
+  .filtry-bok details.rzadkie > summary { font-weight: 600; margin-top: .6rem; cursor: pointer; }
+  .lista-uklad { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; margin-top: .8rem; align-items: start; }
+  .filtry-bok { font-size: .88rem; }
+  .filtry-bok fieldset { border: 0; border-top: 1px solid var(--border, #ccc); margin: .6rem 0 0; padding: .5rem 0 0; }
+  /* A legend sits on its fieldset's top border by default and the line ran through the heading;
+     floated to full width it stands above the line instead. */
+  .filtry-bok legend { font-weight: 600; padding: 0; float: left; width: 100%; margin: 0 0 .3rem; }
+  .filtry-bok legend + * { clear: both; }
+  .filtry-bok select { max-width: 100%; }
+  .filtry-bok label { display: flex; justify-content: space-between; gap: .4rem; padding: .1rem 0; }
+  .filtry-bok .ile { color: var(--muted, #777); font-variant-numeric: tabular-nums; }
+  .chipy a { text-decoration: none; margin: 0 .3rem .3rem 0; display: inline-block; }
+  .dok-chip { white-space: nowrap; margin-right: .2rem; }
+  tr.dokumenty-aktu > td { border-top: 0; padding-top: 0; }
+  tr.dokumenty-aktu details { margin: 0 0 .4rem; }
+  table.lista:not(.pelna) .szczegol { display: none; }
+  @media (max-width: 800px) {
+    .lista-uklad { grid-template-columns: 1fr; }
+    /* The list as cards: the header row goes, every cell stands on a line of its own. */
+    #lista-aktow thead { display: none; }
+    #lista-aktow, #lista-aktow tbody, #lista-aktow tr, #lista-aktow td { display: block; width: 100%; }
+    #lista-aktow tr:not(.dokumenty-aktu) { border-top: 1px solid var(--border, #ccc); padding: .5rem 0 0; }
+    #lista-aktow td { border: 0; padding: .1rem 0; }
+  }
+</style>
+
+<div class="lista-uklad">
+<form method="get" action="/ujednolicone" id="lista-formularz">
+<details class="filtry-szuflada" open>
+<summary class="small"><strong>{{ tr("Filtry") }}{% if chips %} ({{ chips | length }}){% endif %}</strong></summary>
+<script>if (window.matchMedia("(max-width: 800px)").matches) document.currentScript.parentElement.removeAttribute("open");</script>
+<aside class="filtry-bok" aria-label="{{ tr("Filtry") }}">
+  <input type="search" name="q" value="{{ q }}" aria-label="{{ tr("Filtruj po tytule lub adresie…") }}" placeholder="{{ tr("Tytuł lub adres…") }}" style="width:100%">
+  {% if f.sortuj %}<input type="hidden" name="sortuj" value="{{ f.sortuj }}">{% if not f.malejaco %}<input type="hidden" name="kierunek" value="rosnaco">{% endif %}{% endif %}
+  {% if f.na_stronie != 25 %}<input type="hidden" name="na_stronie" value="{{ f.na_stronie }}">{% endif %}
+  <fieldset><legend>{{ tr("Rodzaj") }}</legend>
+    <label><span><input type="radio" name="rodzaj" value="" {{ 'checked' if not f.rodzaj }}> {{ tr("wszystkie") }}</span></label>
+    {% for key, label in kinds if counts.rodzaj.get(key) or f.rodzaj == key %}
+    <label><span><input type="radio" name="rodzaj" value="{{ key }}" {{ 'checked' if f.rodzaj == key }}> {{ label }}</span><span class="ile">{{ counts.rodzaj.get(key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <fieldset><legend>{{ tr("Akt ma") }}</legend>
+    {% for key, label, short in forms %}
+    <label><span><input type="checkbox" name="ma" value="{{ key }}" {{ 'checked' if key in f.ma }}> {{ short }}</span><span class="ile">{{ counts.ma.get(key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% if gaps %}<fieldset><legend>{{ tr("Braki") }}</legend>
+    {% for gap in gaps %}
+    <label><span><input type="checkbox" name="braki" value="{{ gap.key }}" {{ 'checked' if gap.key in f.braki }}> {{ gap.label }}</span><span class="ile">{{ counts.braki.get(gap.key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>{% endif %}
+  <fieldset><legend>{{ tr("Stan prawny") }}</legend>
+    {% for key, label in states %}
+    <label><span><input type="radio" name="stan" value="{{ key }}" {{ 'checked' if f.stan == key }}> {{ label }}</span><span class="ile">{{ counts.stan.get(key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <fieldset><legend>{{ tr("Moje") }}</legend>
+    <label><span><input type="checkbox" name="ulubione" value="1" {{ 'checked' if f.ulubione }}> {{ tr("tylko ulubione") }}</span></label>
+    <label><span><input type="checkbox" name="przejrzenia" value="1" {{ 'checked' if f.przejrzenia }}> {{ tr("do przejrzenia") }}</span></label>
+  </fieldset>
+  {# Year, publisher and source are seldom what narrows a list, so they wait
+     folded; a view that uses one opens the fold, or its filter would be hidden. #}
+  <details class="rzadkie"{% if f.od or f.do or f.wydawca or f.zrodlo %} open{% endif %}>
+  <summary>{{ tr("Rok, wydawca, źródło") }}</summary>
+  <fieldset><legend>{{ tr("Rok i wydawca") }}</legend>
+    <div style="display:flex; gap:.3rem">
+      <select name="od" aria-label="{{ tr("Od roku") }}"><option value="">{{ tr("od…") }}</option>{% for y in lata %}<option value="{{ y }}" {{ 'selected' if y == f.od }}>{{ y }}</option>{% endfor %}</select>
+      <select name="do" aria-label="{{ tr("Do roku") }}"><option value="">{{ tr("do…") }}</option>{% for y in lata %}<option value="{{ y }}" {{ 'selected' if y == f.do }}>{{ y }}</option>{% endfor %}</select>
+    </div>
+    <select name="wydawca" aria-label="{{ tr("Wydawca") }}" style="width:100%; margin-top:.3rem">
+      {% for key, label in publishers %}<option value="{{ key }}" {{ 'selected' if f.wydawca == key }}>{{ label }}{% if key %} ({{ counts.wydawca.get(key, 0) }}){% endif %}</option>{% endfor %}
+    </select>
+  </fieldset>
+  <fieldset><legend>{{ tr("Źródło") }}</legend>
+    {% for key, label in sources %}
+    <label><span><input type="checkbox" name="zrodlo" value="{{ key }}" {{ 'checked' if key in f.zrodlo }}> {{ label }}</span><span class="ile">{{ counts.zrodlo.get(key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>
+  </details>
+  <p style="margin-top:.8rem"><button type="submit">{{ tr("Zastosuj") }}</button>
+    {% if chips %}<a class="small" href="/ujednolicone">{{ tr("wyczyść") }}</a>{% endif %}</p>
+  {# The view forms sit after the filter form, since forms cannot nest; their
+     fields join them through the form= attribute. #}
+  {% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+  <fieldset class="widoki"><legend>{{ tr("Zapisane widoki") }}</legend>
+    {% for v in widoki %}
+    <label><a href="{{ v.address }}"{% if v.address == here %} aria-current="page"{% endif %}>{{ v.name }}</a>
+      <button class="ghost small" type="submit" form="widok-usun-{{ v.id }}" title="{{ tr("Usuwa widok (dla wszystkich użytkowników).") }}" aria-label="Usuń widok {{ v.name }}">×</button></label>
+    {% else %}
+    <p class="small muted" style="margin:.2rem 0">{{ tr("Brak. Ustaw filtry, wpisz nazwę i zapisz.") }}</p>
+    {% endfor %}
+    <div style="display:flex; gap:.3rem; margin-top:.3rem">
+      <input type="text" name="nazwa" form="widok-zapisz" maxlength="80" required placeholder="{{ tr("Nazwa widoku…") }}" aria-label="{{ tr("Nazwa widoku") }}" style="flex:1; min-width:0">
+      <button class="ghost small" type="submit" form="widok-zapisz" title="{{ tr("Zapisuje bieżące filtry i sortowanie.") }}">{{ tr("Zapisz") }}</button>
+    </div>
+  </fieldset>
+</aside>
+</details>
+</form>
+<form method="post" action="/ujednolicone/widoki" id="widok-zapisz" hidden><input type="hidden" name="adres" value="{{ here }}"></form>
+{% for v in widoki %}<form method="post" action="/ujednolicone/widoki/{{ v.id }}/usun" id="widok-usun-{{ v.id }}" hidden><input type="hidden" name="wroc" value="{{ here }}"></form>{% endfor %}
+
+<div class="lista-glowna">
+<section aria-label="{{ tr("Lista aktów") }}">
+  <p style="margin:0 0 .5rem">
+    <strong>{{ stronicowanie.total }}</strong> {{ tr("z %(total_all)s aktów", total_all=total_all) }}
+<span class="muted small">{{ tr("· dokumentów na stronie: %(documents_shown)s", documents_shown=documents_shown) }}</span>
+  </p>
+  {% if chips %}
+  <p class="chipy" aria-label="{{ tr("Włączone filtry") }}">
+    {% for label, href in chips %}<a class="badge" href="{{ href }}" title="{{ tr("Zdejmij filtr") }}">{{ label }} ✕</a>{% endfor %}
+  </p>
+  {% endif %}
+  <p class="small" style="margin:.2rem 0 .5rem">
+    <label>{{ tr("Sortuj:") }}
+<select name="sortuj" form="lista-formularz" onchange="this.form.submit()" aria-label="{{ tr("Sortuj") }}">
+        {% for key, label in sort_names %}<option value="{{ key }}" {{ 'selected' if (f.sortuj or 'zmiana') == key }}>{{ label }}</option>{% endfor %}
+      </select></label>
+    <a href="{{ f.sort_url(f.sortuj or 'zmiana') }}" title="{{ tr("Odwróć kolejność") }}">{{ '▼' if f.malejaco else '▲' }}</a>
+{{ tr("· widok:") }}
+{% if f.widok %}<a href="{{ f.url(widok='') }}">{{ tr("akty") }}</a> · <strong>{{ tr("wszystkie dokumenty") }}</strong>
+    {% else %}<strong>{{ tr("akty") }}</strong> · <a href="{{ f.url(widok='dokumenty') }}">{{ tr("wszystkie dokumenty") }}</a>{% endif %}
+    {% set pelna = f.sortuj == 'parser' %}
+    <button type="button" class="ghost small" aria-pressed="{{ 'true' if pelna else 'false' }}"
+            onclick="var t=document.getElementById('lista-aktow');var on=t.classList.toggle('pelna');this.setAttribute('aria-pressed',on);this.textContent=on?'Ukryj szczegóły':'Pokaż szczegóły';">{{ 'Ukryj szczegóły' if pelna else 'Pokaż szczegóły' }}</button>
+  </p>
+</section>
+
+{% if notice %}<p class="panel" role="status" style="margin:.5rem 0">{{ notice }}</p>{% endif %}
+{% if rows %}
+<p class="small" id="kontrole-podsumowanie">
+  {% if totals.open %}
+  <span class="badge warn">⚠</span> <strong>{{ totals.open }}</strong> {{ tr("do przejrzenia (w %(w)s) na tej stronie: miejsca, gdzie odczyt może różnić się od PDF-u. Sprawdź je w PDF-ie.", w=plural(totals.acts_open, "akcie", "aktach", "aktach")) }}
+{% else %}
+  <span class="badge ok">✓</span> {{ tr("Nic do przejrzenia na tej stronie.") }}
+{% endif %}
+</p>
+{% if f.widok %}
+{# One row per document instead of one per act: the same acts, the same filters, every document on its own line. #}
+<table class="lista" id="lista-dokumentow">
+  <thead><tr><th>{{ tr("Dokument") }}</th><th>{{ tr("Akt") }}</th><th>{{ tr("Stan") }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    {% set page = "/ujednolicone/" ~ r.publisher ~ "/" ~ r.year ~ "/" ~ r.position %}
+    {% if r.text_id %}<tr><td><a class="badge" href="{{ page }}">U</a> {{ tr("Tekst ujednolicony") }}</td><td>{{ r.title }} <span class="small muted mono">{{ r.display_address }}</span></td><td class="small">{{ stany[r.act_id].label }}</td></tr>{% endif %}
+    {% for fragment in fragments('lista_wiersze_dokumentow') %}{% include fragment %}{% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+{# Many acts at once: the ticked rows, or every act the filters match.  The buttons belong to one form
+   (`zbiorcze`); the checkboxes join it through form=, as the saved views' fields do. #}
+<form method="post" action="/ujednolicone/zbiorczo" id="zbiorcze" class="small" style="margin:.4rem 0; display:flex; flex-wrap:wrap; gap:.4rem; align-items:center">
+  <input type="hidden" name="adres" value="{{ here }}">
+  <label><input type="checkbox" id="zaznacz-strone" aria-label="{{ tr("Zaznacz wszystkie na tej stronie") }}"> {{ tr("zaznacz wszystkie na stronie") }}</label>
+  <input type="hidden" name="zakres" id="zakres" value="zaznaczone">
+  <span id="zaznaczono" class="muted" aria-live="polite"></span>
+  <button type="button" class="ghost small" id="zaznacz-filtr" hidden>{{ tr("Zaznacz wszystkie %(total)s pasujące", total=stronicowanie.total) }}</button>
+  <button type="button" class="ghost small" id="zaznacz-nic" hidden>{{ tr("Wyczyść zaznaczenie") }}</button>
+  <button class="ghost small" type="submit" name="akcja" value="sprawdz" data-akcja="sprawdz" title="{{ tr("Sprawdza, czy źródło ma nowszy tekst tych aktów.") }}">{{ tr("↻ Sprawdź u źródła") }}</button>
+  {% for fragment in fragments('lista_zbiorcze') %}{% include fragment %}{% endfor %}
+  <button class="ghost small" type="submit" name="akcja" value="odczytaj" data-akcja="odczytaj" title="{{ tr("Odczytuje już pobrane, nowsze teksty tych aktów (plakietka „nowsza czeka na odczyt”).") }}">{{ tr("Odczytaj czekające") }}</button>
+  <button class="ghost small" type="submit" name="akcja" value="odczytaj-ponownie" data-akcja="odczytaj-ponownie" title="{{ tr("Odczytuje zapisane pliki PDF tych aktów jeszcze raz, obecną wersją programu. Nic nie pobiera; akty już odczytane tą wersją są pomijane.") }}">{{ tr("⟳ Odczytaj ponownie") }}</button>
+  <button class="ghost small" type="submit" name="akcja" value="pobierz" data-akcja="pobierz" title="{{ tr("Pobiera tekst aktów, które go jeszcze nie mają.") }}">{{ tr("⬇ Pobierz brakujące") }}</button>
+  <button class="ghost small" type="submit" name="akcja" value="ulubione" data-akcja="ulubione">{{ tr("☆ Do ulubionych") }}</button>
+  <button class="ghost small" type="submit" name="akcja" value="nieulubione" data-akcja="nieulubione">{{ tr("Zdejmij z ulubionych") }}</button>
+  <span class="small muted" id="zbiorcze-pomin" style="flex-basis:100%"></span>
+</form>
+<script>
+(function(){
+  var form = document.getElementById('zbiorcze'); if (!form) return;
+  var total = {{ stronicowanie.total }}, all = {{ efekt_wszystkie | tojson }};
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input.zaznacz'));
+  var master = document.getElementById('zaznacz-strone'), scope = document.getElementById('zakres');
+  var info = document.getElementById('zaznaczono'), bAll = document.getElementById('zaznacz-filtr'), bNone = document.getElementById('zaznacz-nic');
+  var skipLine = document.getElementById('zbiorcze-pomin');
+  var T = {one: {{ tr("zaznaczono na stronie: {n}") | tojson }}, every: {{ tr("Zaznaczono wszystkie pasujące akty: {n}.") | tojson }},
+           note: {{ tr("W nawiasie: ile z zaznaczonych aktów faktycznie tego potrzebuje. Pozostałe zostaną pominięte.") | tojson }}};
+  function fill(t, n){ return t.replace('{n}', n); }
+  function refresh(){
+    var everyOne = scope.value === 'filtr', ticked = boxes.filter(function(b){return b.checked;});
+    var n = everyOne ? total : ticked.length, count = {};
+    document.querySelectorAll('[data-akcja]').forEach(function(btn){
+      var a = btn.dataset.akcja;
+      count[a] = everyOne ? (all[a] || 0) : ticked.filter(function(b){return (' ' + b.dataset.potrzeby).indexOf(' ' + a + ' ') >= 0;}).length;
+      var mark = btn.querySelector('.licznik'); if (!mark) { mark = document.createElement('span'); mark.className = 'licznik'; btn.appendChild(mark); }
+      mark.textContent = n ? ' (' + count[a] + ')' : '';
+      btn.disabled = n > 0 && count[a] === 0;
+    });
+    bAll.hidden = everyOne || !(ticked.length && ticked.length === boxes.length && total > boxes.length);
+    bNone.hidden = !n;
+    info.textContent = everyOne ? fill(T.every, total) : ticked.length ? fill(T.one, ticked.length) : '';
+    master.checked = everyOne || (boxes.length > 0 && ticked.length === boxes.length);
+    skipLine.textContent = n ? T.note : '';
+  }
+  master.addEventListener('change', function(){ scope.value = 'zaznaczone'; boxes.forEach(function(b){b.checked = master.checked;}); refresh(); });
+  boxes.forEach(function(b){ b.addEventListener('change', function(){ scope.value = 'zaznaczone'; refresh(); }); });
+  bAll.addEventListener('click', function(){ scope.value = 'filtr'; refresh(); });
+  bNone.addEventListener('click', function(){ scope.value = 'zaznaczone'; boxes.forEach(function(b){b.checked = false;}); refresh(); });
+  refresh();
+})();
+</script>
+<table class="lista{{ ' pelna' if pelna }}" id="lista-aktow">
+  <thead>
+    <tr>
+      <th><a href="{{ f.sort_url('adres') }}">{{ tr("Akt") }}</a>
+          <a class="small" href="{{ f.sort_url('ulubione') }}" title="{{ tr("Ulubione na górze") }}">☆</a></th>
+      <th title="{{ tr("Które dokumenty tego aktu są w programie.") }}">{{ tr("Dokumenty") }}</th>
+      <th><a href="{{ f.sort_url('zmiana') }}">{{ tr("Stan prawny na") }}</a></th>
+      <th>{{ tr("Źródło") }}</th>
+      <th>{{ tr("Do przejrzenia") }}</th>
+      <th class="szczegol"><a href="{{ f.sort_url('parser') }}">{{ tr("Wersja odczytu") }}</a></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% set fl = etapy_dla("unified", rows | map(attribute="act_id") | list) %}
+  {% for r in rows %}
+    {% set page = "/ujednolicone/" ~ r.publisher ~ "/" ~ r.year ~ "/" ~ r.position %}
+    {% set zr = zrodlo[r.act_id] %}
+    {% set stan = stany[r.act_id] %}
+    {# `podlega` is everything that could be asked of the text; `checks_skipped` stays outside it - see `UNIFIED_STATE_LABELS` in `web/cards/unified.py`. #}
+    {% set podlega = r.checks_passed + r.checks_seen + r.checks_open %}
+    <tr>
+      <td style="vertical-align:top">
+        <input type="checkbox" class="zaznacz" form="zbiorcze" name="eli" value="{{ r.eli }}" data-potrzeby="{% for k, v in potrzeby[r.eli].items() if v %}{{ k }} {% endfor %}" aria-label="Zaznacz {{ r.display_address }}">
+        <form method="post" action="/ujednolicone/ulubione" style="display:inline">
+          <input type="hidden" name="eli" value="{{ r.eli }}">
+          <input type="hidden" name="wroc" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+          <button class="ghost small" type="submit"
+                  title="{{ 'Zdejmij z ulubionych' if r.favorite else 'Dodaj do ulubionych: sprawdzany częściej, na górze listy' }}"
+                  aria-label="{{ 'Zdejmij z ulubionych' if r.favorite else 'Dodaj do ulubionych' }}">{{ '★' if r.favorite else '☆' }}</button>
+        </form>
+        <a href="{{ page }}{% if not (r.text_id or r.otwiera_zastepczo) %}/dokumenty{% endif %}"><strong>{{ r.title }}</strong></a>
+        <div class="small muted mono">{{ r.display_address }}</div>
+        {# What can be done with the act, on the row itself: the same actions the list had before it was
+           grouped (fetching, checking the source, reading again), and the ones for what the act lacks. #}
+        <div class="small akcje" style="margin-top:.2rem">
+          {% if not r.text_id %}
+          <form method="post" action="/import" style="display:inline">
+            <input type="hidden" name="reference" value="{{ r.eli }}">
+            <input type="hidden" name="zakres" value="tekst-ujednolicony">
+            <input type="hidden" name="wroc" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+            <button class="ghost small" type="submit" title="{{ tr("Pobiera tekst tego aktu.") }}">{{ tr("⬇ Pobierz tekst") }}</button>
+          </form>
+          {% else %}
+          {% if r.running_run_id %}<a href="/importy/{{ r.running_run_id }}" title="{{ tr("Dla tego aktu trwa zadanie.") }}">{{ tr("⏳ trwa zadanie") }}</a>
+          {% else %}<form method="post" action="{{ page }}/sprawdz" style="display:inline">
+            <button class="ghost small" type="submit" title="{{ tr("Sprawdza teraz, czy źródło ma nowszy tekst, i wczytuje go.") }}">{{ tr("↻ Sprawdź u źródła") }}</button>
+          </form>{% endif %}
+          {% if r.parser_version != etapy.tekst.version %}
+          <form method="post" action="{{ page }}/aktualizuj" style="display:inline">
+            <input type="hidden" name="przetworz_tekst" value="{{ r.text_id }}">
+            <button class="ghost small" type="submit" title="Odczytuje zapisany PDF jeszcze raz, nowszą wersją programu ({{ etapy.tekst.version }}). Nic nie pobiera.">{{ tr("⟳ Odczytaj ponownie") }}</button>
+          </form>
+          {% endif %}
+          <a href="{{ page }}/export.zip" title="{{ tr("Przygotowuje plik ZIP; gotowy będzie na stronie zadania.") }}">{{ tr("⬇ ZIP") }}</a>
+          {% for fragment in fragments('lista_akt_pliki') %}{% include fragment %}{% endfor %}
+          {% endif %}
+          {% for fragment in fragments('lista_akt_akcje') %}{% include fragment %}{% endfor %}
+        </div>
+      </td>
+      <td class="small" style="vertical-align:top">
+        {# One chip per form: U ujednolicony, and one for each form another module adds (`unified.lista_znaczniki`); a form the act lacks is dimmed. #}
+        {% if r.text_id %}<a class="badge dok-chip" href="{{ page }}" title="{{ tr("Tekst ujednolicony") }}">U</a>{% else %}<span class="badge muted dok-chip" style="opacity:.5" title="{{ tr("Brak tekstu ujednoliconego") }}">U</span>{% endif %}
+        {% for mark in marks.get(r.eli, {}).values() %}{% if mark.count %}<a class="badge dok-chip {{ 'warn' if mark.warn }}" href="{{ mark.href or ('/act/' ~ r.publisher ~ '/' ~ r.year ~ '/' ~ r.position ~ (mark.suffix or '')) }}" title="{{ mark.title }}">{{ mark.key | upper }}{% if mark.count > 1 %} · {{ mark.count }}{% endif %}</a>{% else %}<span class="badge muted dok-chip" style="opacity:.5" title="{{ mark.title }}">{{ mark.key | upper }}</span>{% endif %}{% endfor %}
+      </td>
+      <td class="small mono" style="vertical-align:top; white-space:nowrap">{{ r.change_date[:10] if r.change_date else '—' }}
+        {% if r.in_force in ("NOT_IN_FORCE", 0) %}<div><span class="badge muted">{{ tr("nie obowiązuje") }}</span></div>{% endif %}</td>
+      <td style="vertical-align:top">
+        <span class="badge {{ zr.tone }}" title="{{ zr.title }}">{{ zr.label }}</span>
+        {% if zr.key == "czeka" %}<form method="post" action="{{ page }}/odczytaj" style="margin-top:.2rem"><button class="small" type="submit" title="{{ tr("Odczytuje pobrany już nowszy tekst; nic nie pobiera. Sam program odczyta go przy najbliższym przebiegu.") }}">{{ tr("Odczytaj teraz") }}</button></form>{% endif %}
+        {% if r.source_url and r.source_url.startswith("https://") %}<div class="small"><a href="{{ r.source_url }}" target="_blank" rel="noopener" title="{{ tr("Oryginalny PDF z sejm.gov.pl, z którego odczytano tekst.") }}">{{ tr("plik oryginalny ↗") }}</a></div>{% endif %}
+      </td>
+      <td class="small" style="vertical-align:top; white-space:nowrap">
+        {% if not r.text_id %}<span class="muted">—</span>
+        {% elif not podlega and not r.checks_skipped %}<span class="badge muted" title="{{ tr("Ta wersja nie przeszła jeszcze żadnej kontroli.") }}">{{ tr("nie sprawdzano") }}</span>
+        {% else %}
+          {% set k = karty[r.act_id] %}{% set n = do_przejrzenia[r.act_id] %}
+          <a href="{{ page }}/kontrola" class="badge {{ 'warn' if n else 'ok' }}"
+             title="Kontrole: {{ plural(r.checks_passed, 'zdana', 'zdane', 'zdanych') }}
+             {%- if r.checks_seen %}, {{ plural(r.checks_seen, 'zbadana', 'zbadane', 'zbadanych') }}{% endif %}
+             {%- if r.checks_open %}, {{ r.checks_open }} niezdanych{% endif %}
+             {%- if r.checks_skipped %}, {{ r.checks_skipped }} nie dało się zadać{% endif %}.
+             Różnice z PDF: {{ k.uwaga }} wymaga uwagi, {{ k.zatwierdzone }} zatwierdzonych, {{ k.wyjasnione }} wyjaśnionych przez program.">
+            {%- if n %}⚠ {{ n }}{% else %}✓{% endif %}</a>
+        {% endif %}
+      </td>
+      <td class="small szczegol" style="vertical-align:top; white-space:nowrap">
+        {% if not r.text_id %}<span class="muted">—</span>
+        {% elif r.parser_version == etapy.tekst.version %}<span class="mono">{{ r.parser_version }}</span>
+        {% else %}
+          <span class="mono">{{ wersja_skryptu(r.parser_version, etapy.tekst.version) }}</span>
+          <span class="muted">{{ tr("· użyj „Odczytaj ponownie” przy akcie") }}</span>
+        {% endif %}
+      </td>
+    </tr>
+    <tr class="dokumenty-aktu">
+      <td colspan="6">
+        <details>
+          <summary class="small muted">{{ tr("Dokumenty aktu") }}</summary>
+          {% include "_dokumenty_aktu.html" %}
+        </details>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<p class="small" style="margin-top:.8rem">
+{{ tr("%(first_row)s–%(last_row)s z %(total)s aktów", first_row=stronicowanie.first_row, last_row=stronicowanie.last_row, total=stronicowanie.total) }}
+{% if stronicowanie.pages > 1 %}
+    ·
+    {% if stronicowanie.has_previous %}<a href="{{ paged(stronicowanie.number - 1) }}">{{ tr("← poprzednia") }}</a>{% else %}<span class="muted">{{ tr("← poprzednia") }}</span>{% endif %}
+{{ tr("· strona %(number)s z %(pages)s ·", number=stronicowanie.number, pages=stronicowanie.pages) }}
+{% if stronicowanie.has_next %}<a href="{{ paged(stronicowanie.number + 1) }}">{{ tr("następna →") }}</a>{% else %}<span class="muted">{{ tr("następna →") }}</span>{% endif %}
+  {% endif %}
+{{ tr("· na stronie:") }}
+{% for size in stronicowanie.sizes %}{% if size == stronicowanie.size %}<strong>{{ size }}</strong>{% else %}<a href="{{ paged(1, size) }}">{{ size }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+</p>
+{% else %}
+<p class="muted" style="margin:1rem 0 0">
+  {% if chips %}{{ tr("Żaden akt nie pasuje do tych filtrów.") }}
+{% else %}{{ tr("Nie ma jeszcze żadnego aktu. Wpisz wyżej adres ustawy, np.") }} <span class="mono">{{ tr("Dz.U. 1997 nr 78 poz. 483") }}</span>{{ tr(", i kliknij „Pobierz tekst”. Pobieranie trwa zwykle 1–3 minuty, potem akt pojawi się na liście (") }}<a href="/objasnienia#o-programie">{{ tr("o programie") }}</a>).{% endif %}
+</p>
+{% endif %}
+</div>
+</div>
+
+{% endblock %}

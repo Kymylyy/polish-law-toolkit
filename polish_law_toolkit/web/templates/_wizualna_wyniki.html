@@ -1,0 +1,137 @@
+{# What the visual check (BETA) found on one version, a finding at a time.
+
+   Cards, like the differences on `/roznice`, because the question is the same
+   - who is wrong, the reader or the import - and so is the evidence that
+   answers it.  Each card: what the line became (in a provision, set aside, in
+   none), the page cropped around the finding beside the block of text the
+   OCR read there with the fragment marked, and below them the database's
+   side (`_diff_evidence.cols`): the file's lines around it, each with the
+   provision it reached, and that provision as it now stands.  The table this
+   replaced set "„3” (92%)" against "13 — 13) ubezpieczycielu…", from which
+   nobody could tell.
+
+   Needs `wyniki`, `cards`, `sizes`, `page`, `poziom`, `filters`,
+   `filter_counts`, `text`, `nav`, `level_labels`, `level_help`,
+   `kind_labels`, `compared_with`. #}
+{% import "_wizualna_makra.html" as makra %}
+{% import "_diff_evidence.html" as evidence %}
+{% set pager_path = '/wizualna' %}
+{% set pager_args = {'poziom': poziom} %}
+
+<section class="panel" id="wyniki" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Wyniki —") }} <span class="mono">{{ text.file_name }}</span></h2>
+  {{ makra.z_czym(compared_with) }}
+
+  {% if not wyniki %}
+    <p class="small muted">{{ tr("Tej wersji nikt jeszcze nie obejrzał — użyj przycisku wyżej.") }}</p>
+  {% else %}
+  <p class="small">
+    {{ plural(wyniki.seen, 'strona obejrzana', 'strony obejrzane', 'stron obejrzanych') }}
+    {# Without the OCR only the ink was looked at, and a nought here read as
+       "all clear" for pages the second reader never saw. #}
+    · <strong>{{ tr("stron do przejrzenia: %(w)s", w=wyniki.pages | length) }}</strong>{% if wyniki.unavailable %}
+      <span class="uwaga">{{ tr("(tylko z tuszu — OCR nie działa na tym komputerze, więc słów i liczb na stronach nie porównano)") }}</span>{% endif %}
+    {% if wyniki.decided %}{{ tr("· poprawionych ręcznie: %(decided)s", decided=wyniki.decided) }}{% endif %}
+    {% if wyniki.waiting %}· <span class="uwaga">{{ tr("OCR w kolejce: %(waiting)s", waiting=wyniki.waiting) }}{% if wyniki.orphaned %}{{ tr(", bez zadania — „Dokończ OCR” wyżej") }}{% endif %}</span>{% endif %}
+    {% if wyniki.failed %}· <span class="uwaga">{{ tr("OCR zawiódł na %(failed)s", failed=wyniki.failed) }}</span>{% endif %}
+    {% if wyniki.explained %}· <a href="#wyjasnione-ocr">{{ tr("wyjaśnione na podstawie samego OCR: %(explained)s ↓", explained=wyniki.explained) }}</a>{% endif %}
+    · <span class="muted">{{ tr("wersja kontroli %(version)s", version=wyniki.version) }}</span>
+  </p>
+
+  <details class="small">
+    <summary>{{ tr("Co znaczą oznaczenia") }}</summary>
+    <dl class="legenda">
+      {% for level in ['potwierdzone', 'mocne', 'tusz', 'wskazowka', 'poprawione'] %}
+      <dt><span class="badge znal-odznaka znal-{{ level }}">{{ level_labels[level] }}</span></dt>
+      <dd>{{ level_help[level] }}</dd>
+      {% endfor %}
+    </dl>
+  </details>
+
+  <p class="review-tabs small">
+    {% for key, (label, _levels) in filters.items() %}
+    <a class="{{ 'on' if poziom == key }}" href="{{ nav.url('/wizualna', poziom=key) }}#wyniki">{{ label }} ({{ filter_counts[key] }})</a>
+    {% endfor %}
+  </p>
+  {% endif %}
+</section>
+
+{% if wyniki and cards %}
+{% include "_pager.html" %}
+{% set ns = namespace(page=none) %}
+{% for c in cards %}
+  {% set f = c.f %}
+  {% if f.page != ns.page %}
+    {% set ns.page = f.page %}
+    <h3 class="diff-group"><a href="{{ nav.url('/strona/' ~ f.page) }}">{{ tr("Strona %(page)s →", page=f.page) }}</a></h3>
+  {% endif %}
+  <div class="panel diff-card">
+    <div class="diff-head small">
+      <span class="badge znal-odznaka znal-{{ f.level }}" title="{{ level_help[f.level] }}">{{ level_labels[f.level] }}</span>
+      <strong>{{ kind_labels.get(f.kind, f.kind) }}</strong>
+      {% if c.path %}<a class="mono" href="{{ nav.url('/unit/' ~ c.path) }}">{{ c.citation }}</a>{% endif %}
+      <span class="muted">s. {{ f.page }}</span>
+      {# What became of the line: the question the table never answered. #}
+      <span class="muted">
+        {%- if c.where.state == 'unit' %}{{ tr("wiersz w przepisie") }}
+{%- elif c.where.state == 'set_aside' %}<span class="uwaga">{{ tr("wiersz pominięty przy imporcie: %(role)s", role=c.where.role) }}</span>
+        {%- elif c.where.state == 'orphan' %}<span class="uwaga">{{ tr("wiersz nie trafił do żadnego przepisu") }}</span>
+        {%- else %}<span class="uwaga">{{ tr("poza zapisanymi wierszami") }}</span>{% endif -%}
+      </span>
+      <span style="flex:1"></span>
+      <a href="{{ nav.url('/strona/' ~ f.page) }}">{{ tr("otwórz stronę →") }}</a>
+    </div>
+
+    <div class="diff-cols wizualna-para">
+      <div>
+        <div class="col-head">{{ tr("Na obrazie") }}</div>
+        {{ makra.wycinek(f, sizes.get(f.page), nav) }}
+      </div>
+      <div>
+        <div class="col-head">{{ tr("OCR odczytał") }}{% if f.confidence is not none %} <span class="muted">{{ tr("(pewność %(confidence)s%%)", confidence=f.confidence) }}</span>{% endif %}</div>
+        {% if f.kind == 'unread_ink' %}
+          <p class="small">{{ tr("Nieodczytany tusz: %(w)s%% strony, %(w2)s — druk, którego nie objął żaden zapisany wiersz.", w='%.1f' % (f.ink_ratio * 100), w2=plural(f.blobs, 'plama', 'plamy', 'plam')) }}</p>
+        {% else %}
+          {{ makra.blok_ocr(f) }}
+        {% endif %}
+      </div>
+    </div>
+
+    {% if c.ctx.window or c.d.source_text %}
+    {{ evidence.cols(c.d, c.ctx, nav, c.d.unit_id, c.path) }}
+    {% elif f.kind != 'unread_ink' %}
+    <p class="small muted" style="margin-top:.6rem">{{ c.d.stored_text }}</p>
+    {% endif %}
+
+    {% if tryb_ocen(request) == 'serwer' and f.ordinal is not none %}
+    <p class="small" style="margin-top:.4rem">
+      <a href="{{ nav.url('/poprawka', jednostka=c.path or '', wiersz=f.ordinal, z='wizualna',
+                          powod=(kind_labels.get(f.kind, f.kind) ~ ' (kontrola wizualna) — OCR: ' ~ (f.ocr or '')[:80])) }}">{{ tr("Popraw odczyt →") }}</a>
+      <span class="muted">{{ tr("jeżeli to błąd importu, a nie pomyłka OCR") }}</span>
+    </p>
+    {% endif %}
+  </div>
+{% endfor %}
+{% include "_pager.html" %}
+{% elif wyniki %}
+  <p class="small">{{ tr("Nic w tym widoku") }}{% if poziom == 'przejrzenia' and wyniki.waiting %} {{ tr("— na razie, bo część stron czeka na OCR") }}{% endif %}.</p>
+{% endif %}
+
+{% if wyniki and wyniki.verdicts %}
+<section class="panel">
+  <h3 style="margin-top:0;font-size:1rem">{{ tr("Znaki odczytane inaczej w całym akcie") }}</h3>
+  <ul class="small">
+    {% for v in wyniki.verdicts %}
+    <li>{{ tr("w bazie „") }}<span class="mono">{{ v.confusion.stored }}</span>{{ tr("”, na obrazie „") }}<span class="mono">{{ v.confusion.seen }}</span>” ({{ v.confusion.times }} z {{ v.confusion.of }},
+      {{ plural(v.confusion.pages, 'strona', 'strony', 'stron') }}) —
+      {% if v.confirmed %}<strong>{{ tr("potwierdzone przez dwa czytniki") }}</strong> {{ tr("(PDFium czyta tak samo jak OCR)") }}
+{% else %}{{ tr("czyta tak tylko OCR — wskazówka") }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if not eksport(request) and cards %}
+<script>
+{% include "_pany.js" %}
+</script>
+{% endif %}

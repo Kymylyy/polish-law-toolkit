@@ -1,0 +1,53 @@
+# Pakiet do instalacji z tagu (`pip install git+https://…@vX.Y.Z`).  Moduły
+# odkrywa się ze struktury katalogów (polish_law_toolkit/modules), więc
+# instalacja niesie dokładnie te moduły, które były w drzewie, z którego ją zbudowano.
+# Zależności muszą zgadzać się z requirements.txt (pilnuje tego tests/test_packaging.py).
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polish-law-toolkit"
+dynamic = ["version"]
+description = "Program do pobierania i ekstrakcji danych o polskim prawie (API ELI Sejmu, tekst ujednolicony z PDF-a)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "polish_law_toolkit/LICENSE" }
+authors = [{ name = "Mikołaj Kondej" }]
+dependencies = [
+    "pdfplumber>=0.11",
+    "langgraph>=1.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
+    "pypdfium2>=4.0",
+    "Pillow>=10.0",
+    "numpy>=1.26",
+    "sqlalchemy>=2,<3",
+    "alembic>=1.13,<2",
+    "psycopg[binary]>=3.2",
+    "pypdf>=5.0",
+    "python-dotenv>=1.0",
+    "opentelemetry-api>=1.45,<1.46",
+    "truststore>=0.9; python_version >= '3.10' and sys_platform != 'win32'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.dynamic]
+version = { attr = "polish_law_toolkit.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["polish_law_toolkit*"]
+# Szablony i migracje leżą w katalogach bez __init__.py.
+namespaces = true
+# Testy i dokumenty modułów zostają w źródłach, nie w instalacji.
+exclude = ["polish_law_toolkit.modules.*.tests*", "polish_law_toolkit.modules.*.docs*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.html", "*.sql", "*.js", "*.css", "*.woff2", "*.txt", "*.json", "LICENSE"]
+
+[project.urls]
+Repository = "https://github.com/MikolajKondej/polish-law-toolkit"

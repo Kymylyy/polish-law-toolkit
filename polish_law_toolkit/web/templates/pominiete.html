@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_zrodlo.html" import zrodlo %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Tekst pominięty przy imporcie — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Tekst pominięty przy imporcie") }}</h1>
+<p class="stat-row"><span>{{ act.title[:80] }}</span></p>
+<div class="panel" style="padding:1.2em 1.4em;border-left:5px solid var(--accent);background:var(--accent-soft)">
+  <p style="margin:0 0 .9em;font-size:1.1em;line-height:1.5">
+{{ tr("To są wiersze pliku, które parser przeczytał, a nie włożył do żadnego przepisu: nagłówki i stopki stron, przypisy, adnotacje na marginesie, wstęp przed ustawą, podpis, wiersze pominięte ręcznie i — na górze — te, których nic nie tłumaczy. Najłatwiej ocenić je w samym PDF-ie, gdzie wszystkie pominięte fragmenty mają zaznaczone ramki.") }}
+</p>
+  <p style="margin:0 0 .9em">
+    <a class="button" href="{{ nav.url('/pominiete/pdf') }}" target="_blank" rel="noopener"
+       style="display:inline-block;padding:.7em 1.4em;font-size:1.15em;font-weight:700;background:var(--accent);color:var(--bg, #fff);border-radius:6px">{{ tr("Otwórz PDF z zaznaczonymi pominiętymi fragmentami →") }}</a>
+  </p>
+  <p class="small" style="margin:0">
+{{ tr("Legenda ramek:") }}
+{% for g in groups %}<span style="margin-left:.8em;white-space:nowrap"><span style="display:inline-block;width:.9em;height:.9em;border:1px solid {{ colours[g.role] }};background:{{ colours[g.role] }}33;vertical-align:-.1em"></span> {{ g.label }} ({{ g.lines|length }})</span>{% endfor %}
+  </p>
+</div>
+<h2 class="small muted" style="margin:1.5em 0 .4em;font-weight:400">{{ tr("Wiersze według rodzaju (pojedynczy wiersz też otwiera PDF w swoim miejscu)") }}</h2>
+{% if unmarked %}<p class="small muted">{{ tr("%(w)s nie ma zapisanego położenia na stronie (import sprzed zapisu ramek) — w PDF-ie nie jest zaznaczone; wczytaj akt ponownie.", w=plural(unmarked, "wiersz", "wiersze", "wierszy")) }}</p>{% endif %}
+
+{% for g in groups %}
+<details class="panel" {{ 'open' if rola == g.role }} id="rola-{{ g.role }}">
+  <summary><strong>{{ g.label }}</strong> —
+    {{ plural(g.lines|length, "wiersz", "wiersze", "wierszy") }}, s. {{ g.pages[0] if g.pages }}{% if g.pages|length > 1 %}–{{ g.pages[-1] }}{% endif %}</summary>
+  <p class="small muted">{{ tr("Według reguły:") }}
+{% for r in g.rules %}<span class="badge derived">{{ r.label }} ({{ r.lines|length }})</span> {% endfor %}</p>
+  {% if g.patterns|length < g.lines|length %}
+  <details class="small"><summary>{{ tr("%(w)s (cyfry zastąpione znakiem „#”; najrzadsze na górze)", w=plural(g.patterns|length, "wzorzec", "wzorce", "wzorców")) }}</summary>
+    <table class="small">
+      {% for p in g.patterns[:60] %}
+      {% set l = p.first %}
+      {% set frag = pdf_fragment({'page': l['page'], 'line_y1': l['bbox_y1'], 'line_x0': l['bbox_x0'], 'source_text': l['text']}) %}
+      <tr><td class="mono">{{ p.count }}×</td>
+          <td><a href="{{ nav.url('/pominiete/pdf') ~ frag }}" target="_blank" rel="noopener">{{ p.pattern }}</a></td>
+          <td class="muted">s. {{ p.pages[0] if p.pages }}{% if p.pages|length > 1 %}–{{ p.pages[-1] }}{% endif %}</td>
+          <td>
+            {% if tryb_ocen(request) != 'brak' %}
+            <form method="post" action="{{ nav.url('/pominiete/zatwierdz') }}" class="search" style="margin:0">
+              <input type="hidden" name="fingerprint" value="{{ p.fingerprint }}">
+              {% if view.at %}<input type="hidden" name="na" value="{{ view.at }}">{% endif %}
+              {% if p.approved %}<span class="badge ok">{{ tr("uznany za meble") }}</span>
+                <button class="ghost" name="cofnij" value="1" type="submit">{{ tr("cofnij") }}</button>
+              {% else %}<button type="submit" title="{{ tr("Uznaj cały wzorzec za nagłówki, stopki albo inne meble strony") }}">{{ tr("zatwierdź wzorzec") }}</button>{% endif %}
+            </form>
+            <a class="small" href="{{ nav.url('/poprawka', wiersz=l['ordinal'], z='pominiete') }}" title="{{ tr("Ten wiersz jest treścią: otwórz edytor poprawek") }}">{{ tr("to jest treść →") }}</a>
+            {% endif %}
+          </td></tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% endif %}
+  <table class="small">
+    {% for l in g.lines[:200] %}
+    {% set frag = pdf_fragment({'page': l['page'], 'line_y1': l['bbox_y1'], 'line_x0': l['bbox_x0'], 'source_text': l['text']}) %}
+    <tr><td>s. {{ l['page'] }}</td>
+        <td><a href="{{ nav.url('/pominiete/pdf') ~ frag }}" target="_blank" rel="noopener">{{ l['text'] }}</a></td></tr>
+    {% endfor %}
+  </table>
+  {% if g.lines|length > 200 %}<p class="small muted">{{ tr("Pokazano 200 z %(w)s.", w=g.lines|length) }}</p>{% endif %}
+</details>
+{% else %}
+<p class="muted">{{ tr("Nic nie zostało pominięte (albo ten tekst nie zapisał wierszy źródłowych).") }}</p>
+{% endfor %}
+{% endblock %}

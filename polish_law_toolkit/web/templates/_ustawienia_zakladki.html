@@ -1,0 +1,9 @@
+{# The settings' tabs: each module's own section, then the core's modules
+   panel (`settings_tabs`).  The one being read is not a link. #}
+<p class="small">
+  {%- for tab in settings_tabs() %}
+    {%- if tab.path == request.url.path %}<strong>{{ tab.label }}</strong>
+    {%- else %}<a href="{{ tab.path }}">{{ tab.label }}</a>{% endif %}
+    {%- if not loop.last %} · {% endif %}
+  {%- endfor -%}
+</p>

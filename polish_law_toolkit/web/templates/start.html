@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Polskie prawo") }}{% endblock %}
+{% block content %}
+<style>
+  .start-karty { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .8rem; margin: .6rem 0 1.4rem; }
+  .start-karta { border: 1px solid var(--border, #ccc); border-top: 3px solid var(--k-accent); border-radius: 8px; padding: .9rem 1rem;
+    display: flex; flex-direction: column; gap: .5rem; min-width: 0; background: var(--panel, transparent); }
+  .start-karta h3 { margin: 0; font-size: 1.02rem; }
+  .start-karta p { margin: 0; font-size: .88rem; color: var(--muted, #777); }
+  .start-karta .znak { align-self: flex-start; font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+    padding: .1rem .5rem; border-radius: 4px; background: var(--k-soft); color: var(--k-accent); }
+  .start-karta .linki { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .86rem; margin-top: auto; padding-top: .3rem; }
+  .start-karta .linki a { color: var(--k-accent); }
+  .start-karta .liczby { font-size: .85rem; color: var(--muted, #777); font-variant-numeric: tabular-nums; }
+  .start-inne { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .start-inne a { border: 1px solid var(--border, #ccc); border-radius: 6px; padding: .4rem .8rem; font-size: .88rem; }
+</style>
+<h1>{{ tr("Polskie prawo") }}</h1>
+{% for group in groups %}
+<h2 class="small muted" style="text-transform:uppercase; letter-spacing:.06em; margin:.8rem 0 0">{{ group.label }}</h2>
+<div class="start-karty">
+  {% for card in group.cards %}{% set a = card.area %}
+  {# The card wears its area's own accent, the way the area's pages do (`area_css`). #}
+  <div class="start-karta area-{{ a.key }}" style="--k-accent: {{ a.accent[0] if a.accent else 'var(--accent)' }}; --k-soft: {{ a.accent[1] if a.accent else 'var(--accent-soft)' }}">
+    {% if a.tag %}<span class="znak">{{ a.tag }}</span>{% endif %}
+    <h3><a href="{{ a.path }}">{{ a.label }}</a></h3>
+    <p>{{ a.blurb }}</p>
+    {% if card.numbers %}<span class="liczby">{{ card.numbers }}</span>{% endif %}
+    {% if a.links %}<div class="linki">{% for label, path in a.links %}<a href="{{ path }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% if others %}
+<h2 class="small muted" style="text-transform:uppercase; letter-spacing:.06em; margin:.8rem 0 .4rem">{{ tr("Inne obszary") }}</h2>
+<div class="start-inne">
+  {% for a in others %}<a href="{{ a.path }}" title="{{ a.title }}">{{ a.label }}</a>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

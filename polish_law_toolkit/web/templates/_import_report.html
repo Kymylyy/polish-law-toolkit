@@ -1,0 +1,195 @@
+{% from "_pasek.html" import pasek %}
+{# What an import has done so far, and where it is.
+
+   Its own fragment so the page can replace it in place: this page promised for
+   months that it "odświeża się sama co kilka sekund" and had not since the
+   `<meta refresh>` was taken out - and it must not come back, because that
+   refresh was reloading a review page under a reviewer mid-correction.
+
+   `run` is an `import_runs` row; `act` the act it produced, once there is one. #}
+{# `fromjson` answers `[]` for an empty column - it is shared with
+   `warnings_json`, which really is a list - so a run that stored no figures
+   arrives here as a list and has no `.get`. #}
+{% set stored = run.stats_json | fromjson %}
+{% set figures = stored if stored is mapping else {} %}
+{% set stages = figures.get('etapy') or [] %}
+
+<p class="stat-row">
+  {# The job's own name from `jobs.labels`, not a table of `kind`s kept here:
+     that table printed an unlisted kind - `propose` - as the bare word. #}
+  <span>{{ tr("zadanie:") }} <strong>{{ job.title if job else run.kind }}</strong></span>
+  <span>{{ tr("rozpoczęto: %(w)s", w=run.started_at | kiedy) }}</span>
+  {% if run.finished_at %}<span>{{ tr("zakończono: %(w)s", w=run.finished_at | kiedy) }}</span>{% endif %}
+</p>
+
+{% if run.status == 'running' %}
+  {% if run.working_since or run.progress %}
+  <p><span class="badge warn">{{ tr("w toku") }}</span> {{ run.progress or 'trwa…' }}</p>
+  {% else %}
+  {# Claimed, but still standing in the queue: stored as 'running' all the same. #}
+  <p><span class="badge">{{ tr("w kolejce") }}</span> {{ tr("Zadanie czeka na wolne miejsce i jeszcze nic nie zrobiło. Co je wyprzedza i dlaczego czeka, widać w") }} <a href="/zadania">{{ tr("kolejce zadań") }}</a>.</p>
+  {% endif %}
+  {{ pasek(job.postep) }}
+  {% if not eksport(request) and run.kind != 'propose' %}
+  {# The page every job redirects to, so it is the one a person is already
+     looking at when they change their mind.  One route, and /zadania as the
+     destination: the queue is what they wanted. #}
+  <form method="post" action="/zadania/{{ run.id }}/zatrzymaj"
+        onsubmit="return confirm('Przerwać to zadanie teraz? To, co już zapisano, zostaje; przerwany etap zostanie oznaczony jako niepełny (w zakładce Stan i działania) i trzeba go będzie zlecić ponownie.');">
+    <button class="small warn" type="submit"
+            title="{{ tr("Przerywa zadanie natychmiast, bez czekania na koniec bieżącego kroku.") }}">{{ tr("zatrzymaj") }}</button>
+  </form>
+  {% endif %}
+{% elif run.status == 'ok' %}
+  <p><span class="badge">{{ run_status('ok')[0] }}</span>
+    {% if figures.get('pobierz') and not eksport(request) %}
+      <a href="{{ figures['pobierz'] }}">{{ tr("⬇ pobierz %(w)s (%(w2)s)", w=figures.get('plik') or 'archiwum ZIP', w2=figures.get('rozmiar archiwum') or figures.get('rozmiar paczki', '')) }}</a>
+    {% endif %}
+    {% if figures.get('etapy nieudane') %}
+      <span class="badge warn">{{ plural(figures['etapy nieudane'] | length,
+        "etap nieudany", "etapy nieudane", "etapów nieudanych") }}</span>
+    {% endif %}
+  </p>
+{% else %}
+  {# `jobs.labels.RUN_STATUS`, not the raw column: this branch printed the bare
+     English word - "stopped", "cancelled" - in red, which named neither what
+     happened nor whether it was a failure. #}
+  {% set label, tone = run_status(run.status) %}
+  <p><span class="badge {{ tone }}">{{ label }}</span>
+    {% if run.status == 'stopped' %}{{ tr("Zadanie zatrzymano na żądanie. To, co zdążyło się policzyć, jest zapisane poniżej.") }}{% endif %}</p>
+  {% if run.error %}<p class="err small" title="{{ run.error }}">{{
+    job.error_text if job else run.error }}</p>{% endif %}
+{% endif %}
+
+{% if stages %}
+{# Stage by stage, with a way to retry the one that failed rather than the
+   whole thing.  A two-hour import that lost its last stage should not have to
+   be run again from the beginning. #}
+<table class="small">
+  <thead><tr><th></th><th>{{ tr("Etap") }}</th><th>{{ tr("Wynik") }}</th><th>{{ tr("Czas") }}</th><th></th></tr></thead>
+  <tbody>
+    {% for s in stages %}
+    <tr>
+      {# `uwagi` is a success with something to read, not a failure: the
+         artefact is there and readable, and amber is the colour this
+         interface already gives "looked at, but not clean". #}
+      <td>{{ {'ok': '✓', 'uwagi': '⚠', 'error': '⚠', 'pominięty': '–'}.get(s.stan, '·') }}</td>
+      <td>{{ s.etykieta }}
+        <div class="muted">{{ stage_labels.get(s.nazwa, ('', ''))[1] }}</div>
+      </td>
+      <td>
+        {% if s.nota %}<div class="{{ 'err' if s.stan == 'error' else 'muted' }}"
+             {% if s.stan == 'uwagi' %}style="color:#9a6700"{% endif %}>{{ s.nota }}</div>{% endif %}
+        {% for key, value in (s.liczby or {}).items() %}
+          {% if value is string or value is number %}
+            <span class="muted">{{ key }}: <span class="mono">{{ value }}</span></span>{% if not loop.last %} · {% endif %}
+          {% elif value is not mapping and value %}
+            {# A list is a figure too.  A stage that tries several sources reports every
+               one it turned down under `odrzucone`, and the version of
+               this loop that rendered scalars only dropped the lot without
+               a trace - which is how a stage could fail, name its reasons,
+               and still show none of them. #}
+            <div class="muted">{{ key }}:</div>
+            <ul class="muted" style="margin:.1rem 0 .3rem">
+              {% for item in value %}<li>{{ item }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        {% endfor %}
+      </td>
+      <td class="mono muted" style="white-space:nowrap">{% if s.sekundy %}{{ s.sekundy }} s{% endif %}</td>
+      <td style="white-space:nowrap">
+        {% if s.stan in ('error', 'uwagi') and act and run.status != 'running' %}
+        <form method="post"
+              action="/act/{{ act.publisher }}/{{ act.year }}/{{ act.position }}/aktualizuj">
+          <input type="hidden" name="{{ stage_retry.get(s.nazwa, 'wszystko') }}" value="1">
+          <button class="ghost small" type="submit">{{ tr("powtórz ten etap") }}</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    {# Stages not reached yet, so the list is the whole plan rather than a
+       prefix of it - "3 z 6" is a different thing to look at from "3". #}
+    {% set done = stages | map(attribute='nazwa') | list %}
+    {% for name in stage_order if name not in done %}
+    <tr class="muted">
+      <td>·</td>
+      <td>{{ stage_labels.get(name, (name, ''))[0] }}
+        <div class="muted">{{ stage_labels.get(name, ('', ''))[1] }}</div></td>
+      <td class="muted">{{ 'czeka' if run.status == 'running' else 'nie wykonano' }}</td>
+      <td></td><td></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% set subtasks = figures.get('akty') or [] %}
+{# The acts the run still has ahead of it: its plan minus what it has done.
+   The first of them is the one being worked on while the run is going. #}
+{% set done_elis = subtasks | map(attribute='eli') | list %}
+{# `plan` is a list of acts only for a collective run; a run the schedule
+   started carries the plan's key there (`plans.spec.mark_scheduled`), a plain
+   string that would be walked letter by letter and shown as fourteen acts. #}
+{% set planned = figures.get('plan') %}
+{% set planned = planned if planned is sequence and planned is not string else [] %}
+{% set ahead = planned | selectattr('eli') | rejectattr('eli', 'in', done_elis) | list %}
+{% if subtasks or ahead %}
+{# The sub-tasks of a collective run: one per act, in the order they ran, each
+   with its stages.  A collective job is one process doing them one after
+   another (and takes the whole queue to itself), so this list is the whole of
+   what the run did - they cannot overlap with each other or with another job. #}
+<h3 style="margin-bottom:.3rem">{{ tr("Podzadania") }} <span class="muted small">— {% if ahead %}{{ tr("zrobione:") }} {% endif %}{{
+  plural(subtasks | length, "akt", "akty", "aktów") }}{% if ahead %} {{ tr("· czeka: %(w)s", w=ahead | length) }}{% endif %}{% if run.status == 'running' and run.progress %}{{ tr(", teraz: %(progress)s", progress=run.progress) }}{% endif %}</span></h3>
+<table class="small">
+  <thead><tr><th></th><th>{{ tr("Akt") }}</th><th>{{ tr("Etapy") }}</th><th>{{ tr("Czas") }}</th></tr></thead>
+  <tbody>
+    {% for a in subtasks %}
+    {% set bad = a.error or (a.etapy | selectattr('stan', 'equalto', 'error') | list) %}
+    <tr>
+      <td>{{ '⚠' if bad else '✓' }}</td>
+      <td>{% if a.eli %}<a href="/act/{{ a.eli }}">{{ a.akt }}</a>{% else %}{{ a.akt }}{% endif %}
+        {% if a.error %}<div class="err">{{ a.error }}</div>{% endif %}</td>
+      <td>
+        {% for e in a.etapy or [] %}
+          <span class="{{ 'err' if e.stan == 'error' else 'muted' }}"
+                title="{{ e.nota }}">{{ {'ok': '✓', 'uwagi': '⚠', 'error': '✗', 'pominięty': '–'}.get(e.stan, '·') }}
+            {{ e.etykieta }}{% if e.sekundy %} ({{ e.sekundy }} s){% endif %}</span>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </td>
+      <td class="mono muted" style="white-space:nowrap">{% if a.sekundy %}{{ a.sekundy }} s{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% for a in ahead %}
+    <tr class="muted">
+      <td>{{ '▶' if loop.first and run.status == 'running' else '○' }}</td>
+      <td><a href="/act/{{ a.eli }}">{{ a.akt }}</a></td>
+      <td>{% if loop.first and run.status == 'running' %}{{ tr("w toku") }}{% elif run.status == 'running' %}{{ tr("czeka na swoją kolej") }}{% else %}{{ tr("nie wykonano") }}{% endif %}</td>
+      <td></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% set journal = figures.get('dziennik') or [] %}
+{% if journal %}
+{# The run's journal (`jobs.acts.whole.RunLog`): every line with its time, the
+   newest at the bottom.  Open while the job runs, so what it is doing now is
+   the last thing on the page; shut once it has ended. #}
+<details class="dziennik" {% if run.status == 'running' %}open{% endif %} style="margin:1rem 0">
+  <summary><strong>{{ tr("Dziennik przebiegu") }}</strong>
+    <span class="muted small">— {{ plural(journal | length, "wpis", "wpisy", "wpisów") }}</span></summary>
+  <pre class="mono small" style="white-space:pre-wrap;max-height:28rem;overflow:auto;margin:.4rem 0">{% for l in journal -%}
+{{ l.t }} {{ {'error': '✗', 'warn': '⚠'}.get(l.poziom, ' ') }} {{ l.tekst }}
+{% endfor %}</pre>
+</details>
+{% endif %}
+
+{% include "_run_figures.html" %}
+
+{% if act %}
+  <p><a href="/act/{{ act.publisher }}/{{ act.year }}/{{ act.position }}">{{ tr("przejdź do aktu →") }}</a>
+    {% set switch = act_switch() %}{% if switch %}· <a href="/act/{{ act.publisher }}/{{ act.year }}/{{ act.position }}{{ switch[1] }}">{{ switch[0] }}</a>{% endif %}
+    · <a href="/act/{{ act.publisher }}/{{ act.year }}/{{ act.position }}/przeglad">{{ tr("przegląd →") }}</a></p>
+{% endif %}

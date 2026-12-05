@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_wydanie.html" import opis as opis_wydania %}
+{% import "_diff_evidence.html" as evidence %}
+{% from "_zrodlo.html" import zrodlo %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Różnice z PDF — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Różnice z PDF") }}</h1>
+{{ rodzaje_.rodzaj(rodzaj_widoku(view)) }}
+<p class="stat-row">
+  <span>{{ act.title[:80] }}</span>
+  <span>{{ opis_wydania(text, view) }}</span>
+</p>
+{% include "_version_bar.html" %}
+<p class="small muted">
+{{ tr("Każde miejsce, w którym tekst w programie różni się od pliku PDF tego wydania. Wyniki kontroli w skrócie są w") }} <a href="{{ nav.url('/kontrola') }}">{{ tr("podsumowaniu") }}</a>.
+</p>
+
+{% include "_roznice_tresc.html" %}
+{% endblock %}

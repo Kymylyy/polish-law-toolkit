@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_units.html" as units %}
+{% set base = nav.base %}
+{% block title %}{{ unit.label }} — {{ act.display_address }}{% endblock %}
+{% block content %}
+
+<div class="crumbs">
+  <a href="{{ nav.url() }}">{{ tr("cały akt") }}</a>
+  {%- for a in ancestors %} / <a href="{{ nav.url('/unit/' ~ a['path']) }}">{{ a['label'] }}</a>{% endfor %}
+  / {{ unit.label }}
+</div>
+
+<h1>{{ unit.label }}{% if unit.heading %} — {{ unit.heading }}{% endif %}</h1>
+<p class="stat-row">
+  <span class="mono">{{ unit.citation }}</span>
+  {% for fragment in fragments('unit_links') %}{% include fragment %}{% endfor %}
+  {#- Said in words here, where there is one provision on the page: the ✏ in
+      the tree is kept faint because the reading view repeats it thousands
+      of times, and faint was also why nobody found it. #}
+  {%- if tryb_ocen(request) == 'serwer' and ma_plik(text)
+        and not (nav.area == 'u' and nav.u.archival) %}
+  <span><a href="{{ nav.url('/poprawka', jednostka=unit.path, z='czytanie') }}"
+           title="{{ tr("Przepis odczytano z PDF-u błędnie? Popraw odczyt albo brzmienie.") }}">{{ tr("popraw odczyt →") }}</a></span>
+  {%- endif %}
+  <span>{{ act.title[:80] }}{% if act.title|length > 80 %}…{% endif %}</span>
+  {#- The page in the file this provision was read from - which a text with
+      no file of its own does not have: "s. 1 PDF" over it named a file that
+      does not exist.  A link where there is a file, since a page number
+      nobody can open is no use either. #}
+  {%- if ma_plik(text) and unit.page_from %}
+  {%- set strony %}s. {{ unit.page_from }}{% if unit.page_to and unit.page_to != unit.page_from %}–{{ unit.page_to }}{% endif %}{% endset %}
+  {#- An offline export carries no PDF, so there the page is only named. #}
+  {%- if eksport(request) %}<span>{{ tr("%(strony)s w PDF", strony=strony) }}</span>
+  {%- else %}<span><a href="{{ nav.url('/pdf') }}#page={{ unit.page_from }}">{{ tr("%(strony)s w PDF →", strony=strony) }}</a></span>{% endif %}
+  {%- endif %}
+</p>
+
+{% include "_version_bar.html" %}
+
+<div class="panel">
+  {# A text with no file of its own has nothing read wrongly from one, and
+     no source lines to move anything between, so there is nothing there for
+     the editor to work on. #}
+  {% for node in tree %}{{ units.render(node, nav, 0, attention, marks | default({}),
+                                        edit=tryb_ocen(request) == 'serwer'
+                                          and ma_plik(text)) }}{% endfor %}
+</div>
+
+{% set refs = unit.footnote_refs | fromjson %}
+{% if refs %}
+<h2>{{ tr("Przypisy do tej jednostki") }}</h2>
+<ol class="footnotes panel">
+  {% for n in refs %}<li value="{{ n }}">{{ footnotes.get(n, '—') }}</li>{% endfor %}
+</ol>
+{% endif %}
+
+<p style="margin-top:1.6rem; display:flex; gap:1rem; flex-wrap:wrap;">
+  {% if prev %}<a href="{{ nav.url('/unit/' ~ prev['path']) }}">← {{ prev['label'] }}</a>{% endif %}
+  <a href="{{ nav.url() }}#{{ unit.path }}">{{ tr("↑ cały akt") }}</a>
+  {% if nav.os %}<a href="{{ nav.url('/metadane') }}">{{ tr("metadane aktu") }}</a>{% endif %}
+  {% if next %}<a href="{{ nav.url('/unit/' ~ next['path']) }}">{{ next['label'] }} →</a>{% endif %}
+</p>
+{% endblock %}

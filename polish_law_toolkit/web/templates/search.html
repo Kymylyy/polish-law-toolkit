@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Szukaj w treści — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Szukaj w treści") }}</h1>
+
+<form class="search" method="get" action="/search">
+  <input type="search" name="q" value="{{ q }}" aria-label="{{ tr("Szukaj w tekstach ustaw") }}" placeholder="{{ tr("np. koszty uzyskania przychodów") }}" style="flex:1">
+  <select name="act">
+    <option value="">{{ tr("wszystkie akty") }}</option>
+    {% for a in acts %}
+      {# The title as well: an address alone names nothing to most readers. #}
+      <option value="{{ a.eli }}" {% if act and act.eli == a.eli %}selected{% endif %}>
+        {{ a.title | truncate(70, True, "…") }} ({{ a.display_address }})
+      </option>
+    {% endfor %}
+  </select>
+  {# Which text is searched.  Without this the page could return nothing for a
+     phrase that is plainly in the act, because it had quietly searched a
+     different version than the one the reader had been looking at. #}
+  {% if dated %}
+  <select name="wersja" title="{{ tr("Którą wersję przeszukać") }}">
+    <option value="">{{ tr("jedna wersja na akt (domyślnie)") }}</option>
+    <option value="wszystkie" {% if wersja == 'wszystkie' %}selected{% endif %}>{{ tr("wszystkie wersje") }}</option>
+  </select>
+  {% endif %}
+  {% if na %}<input type="hidden" name="na" value="{{ na }}">{% endif %}
+  <button type="submit">{{ tr("Szukaj") }}</button>
+</form>
+<p class="small muted" style="margin:.4rem 0 0">
+{{ tr("Zakres wyszukiwania:") }} <strong>{{ scope }}</strong>
+</p>
+<p class="small muted">
+{{ tr("Wskazówki:") }} <span class="mono">{{ tr("\"dokładna fraza\"") }}</span>
+  · <span class="mono">{{ tr("przychod*") }}</span> {{ tr("(dowolna końcówka) ·") }} <span class="mono">{{ tr("koszty AND przychod*") }}</span> {{ tr("(oba słowa). Polskie znaki nie mają znaczenia.") }}
+</p>
+
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+{# Not after an error: a query that could not run found nothing, and "0
+   wyników / Brak dopasowań" under the error said it had run and come back
+   empty. #}
+{% if q and not error %}
+  <h2>{% if more %}{{ tr("ponad") }} {% endif %}{{ plural(results|length, "wynik", "wyniki", "wyników") }}</h2>
+  {# Only with something to show: when the wider query found nothing too,
+     "pokazuję wyniki dla…" under "0 wyników" contradicted itself; the empty
+     message below names the wider form instead. #}
+  {% if widened and results %}
+  <p class="small">{{ tr("„%(q)s” w tej formie nic nie znalazło, więc pokazuję wyniki dla innych końcówek:", q=q) }}
+<span class="mono">{{ widened }}</span>.</p>
+  {% endif %}
+  {% for r in results %}
+    {% set base = "/act/" ~ r.eli.split('/')[0] ~ "/" ~ r.eli.split('/')[1] ~ "/" ~ r.eli.split('/')[2] %}
+    <div class="panel" style="margin-bottom:.8rem">
+      <div class="small muted">
+        {% if not act %}<span title="{{ r.act_title }}">{{ r.act_title | truncate(80, True, "…") }}</span> ·{% endif %}
+        <a href="{{ base }}">{{ r.display_address }}</a> ·
+        <a href="{{ base }}/unit/{{ r.path }}"><span class="mono">{{ r.citation }}</span></a> ·
+        s. {{ r.page_from }}
+      </div>
+      <div>{{ r.snippet | snippet_html }}</div>
+    </div>
+  {% else %}
+    <p class="muted">{{ tr("Brak dopasowań") }}{% if widened %}{{ tr(", także dla innych końcówek (") }}<span class="mono">{{ widened }}</span>){% endif %}{{ tr(". Spróbuj krótszego fragmentu słowa z gwiazdką, np.") }} <span class="mono">{{ tr("przychod*") }}</span>.</p>
+  {% endfor %}
+  {# Without this the list simply stopped at 60 with no way to tell a
+     complete answer from a truncated one, and no way to see the rest. #}
+  {% if more %}
+    <p><a class="small" href="/search?q={{ q | urlencode }}{% if act %}&act={{ act.eli | urlencode }}{% endif %}{% if wersja %}&wersja={{ wersja }}{% endif %}{% if na %}&na={{ na }}{% endif %}&limit={{ [limit + 60, 500] | min }}">{{ tr("pokaż więcej wyników →") }}</a></p>
+  {% endif %}
+{% endif %}
+{% endblock %}

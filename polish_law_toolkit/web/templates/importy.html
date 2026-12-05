@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{# Named by what the job does and what it is about - "Import: DU/1992/86"
+   headed every run that redirects here, exports and model readings too. #}
+{% set subject = act.display_address if act else (run.requested | adres) %}
+{% block title %}{{ job.title }}{% if subject %} — {{ subject }}{% endif %} {{ tr("— Polskie prawo") }}{% endblock %}
+{% block content %}
+
+<h1>{{ job.title }}{% if subject %} — {{ subject }}{% endif %}</h1>
+
+{% if already_running %}
+{# The redirect says the click was sent to a run that was going; by the time the page is read - or
+   reloaded - that run may have ended, and "już trwa" over a report of a failure is a lie. #}
+{% if run.status in ('running', 'suspended') %}
+<p class="err small" style="max-width:52rem">
+{{ tr("To zadanie już trwa — nie uruchomiono drugiego. Poniżej zadanie, które nad tym pracuje; nowe zlecisz, gdy się skończy.") }}
+</p>
+{% else %}
+<p class="small" style="max-width:52rem">
+{{ tr("Twoje kliknięcie trafiło do zadania, które właśnie trwało, i nie uruchomiono drugiego. To zadanie już się skończyło (%(w)s) — poniżej jego wynik; nowe możesz zlecić od razu.", w=run_status(run.status)[0]) }}
+</p>
+{% endif %}
+{% endif %}
+
+{% if not_resumed %}
+<p class="err small" style="max-width:52rem">
+{{ tr("Nie wznowiono tego zadania: ktoś już je przejął, ten akt jest teraz zajęty innym zadaniem albo nie udało się go uruchomić. Sprawdź listę zadań.") }}
+</p>
+{% endif %}
+
+<div class="panel" style="max-width:52rem" id="raport" data-status="{{ run.status }}">
+  {% include "_import_report.html" %}
+</div>
+
+{% if can_resume and not eksport(request) %}
+<form method="post" action="/zadania/{{ run.id }}/wznow" class="panel" style="max-width:52rem">
+  <p class="small">
+{{ tr("To zadanie zostało przerwane. Wznowienie zaczyna nowe zadanie, które pomija etapy (albo akty) już ukończone tutaj i robi tylko resztę; etap przerwany w środku zacznie od początku.") }}
+</p>
+  <button type="submit">{{ tr("Wznów od miejsca przerwania") }}</button>
+</form>
+{% endif %}
+
+{% if run.status == 'running' %}
+<p class="small muted" style="max-width:52rem">
+{{ tr("To zadanie może potrwać nawet kilkadziesiąt minut — możesz zamknąć tę kartę i wrócić do niej później pod tym samym adresem. Etap, który się nie uda, nie przerywa pozostałych.") }}
+</p>
+{% endif %}
+
+<p class="small"><a href="/zadania">{{ tr("← wróć do kolejki") }}</a></p>
+
+{% if run.status == 'running' and not eksport(request) %}
+<script>
+/* Replaces the report in place, and reloads nothing.
+
+   This page told the reader for months that it refreshed itself, and had not
+   since the `<meta http-equiv="refresh">` came out - which it had to, because
+   the same idiom on a review page was reloading the page under a
+   reviewer and taking their half-typed correction with it.  So this fetches
+   the report as a fragment and swaps one element's contents: the rest of the
+   document, and anything the reader has focused or typed, is untouched.
+
+   The page is correct without this; it just stops being live. */
+(function () {
+  var box = document.getElementById("raport");
+  var timer = null;
+  function tick() {
+    fetch(window.location.pathname + "?fragment=1",
+          {headers: {"Accept": "text/html"}})
+      .then(function (r) {
+        if (!r.ok) { return null; }
+        var status = r.headers.get("X-Run-Status");
+        return r.text().then(function (html) { return {html: html, status: status}; });
+      })
+      .then(function (got) {
+        if (got === null) { return schedule(); }
+        /* The run has ended: load the whole page, which has what a running
+           one does not (the "Wznów" form, the closing note). */
+        if (got.status && got.status !== "running") { window.location.reload(); return; }
+        /* Keep what the reader had opened or scrolled: the swap replaces
+           every node in the report. */
+        var open = Array.prototype.map.call(box.querySelectorAll("details"),
+                                            function (d) { return d.open; });
+        var tops = Array.prototype.map.call(box.querySelectorAll("pre"),
+                                            function (p) { return p.scrollTop; });
+        box.innerHTML = got.html;
+        box.querySelectorAll("details").forEach(function (d, i) { if (open[i]) { d.open = true; } });
+        box.querySelectorAll("pre").forEach(function (p, i) { if (tops[i]) { p.scrollTop = tops[i]; } });
+        schedule();
+      })
+      .catch(schedule);
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(tick, 4000); }
+  schedule();
+})();
+</script>
+{% endif %}
+{% endblock %}

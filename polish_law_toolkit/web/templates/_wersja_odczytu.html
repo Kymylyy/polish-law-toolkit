@@ -1,0 +1,20 @@
+{# Which version of the reader produced a text, drawn the same in every module.
+   `stored` is what the text carries (a number, a dotted version or nothing at all),
+   `current` is what the program reads with today.  Equal: the number alone.  Different
+   or missing: the number (or the sentence that says it is unknown) with today's beside
+   it, and - when `action` is given - the button that reads the stored file again.
+   Nothing is fetched by that button.  `fields` are the hidden inputs the route wants. #}
+{% macro wersja(stored, current, action="", fields=None, title="") %}
+{% if stored is not none and stored|string == current|string %}
+<span class="mono">{{ stored }}</span>
+{% else %}
+{{ wersja_skryptu(stored|string if stored is not none else None, current|string) }}
+{% if action %}
+<form method="post" action="{{ action }}" style="display:inline">
+  {% for name, value in (fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button class="ghost small" type="submit"
+          title="{{ title or 'Ponownie odczytuje zapisany plik aktualną wersją programu (' ~ current ~ '). Nic nie pobiera.' }}">{{ tr("odczytaj ponownie →") }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% endmacro %}

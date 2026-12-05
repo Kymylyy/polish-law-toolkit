@@ -1,0 +1,51 @@
+{# One unit of the text read as tracked changes (`changes.compute`): a provision that goes is
+   struck through in red, one that comes is underlined in green, words inside a provision the
+   same, and each change carries the margin note that dates it with a link to the act that makes
+   it.  A unit that does not change is drawn as in the reading view, only plainer. #}
+{% macro zrodlo(item) %}
+  {%- set s = item.source %}
+  {%- if item.changed %}
+    <div class="zm-nota small">
+      {%- if s %}
+        <span class="badge warn">{{ tr("od %(date)s", date=s.date) }}</span>
+        {%- if s.act_eli %} <a href="{{ s.act_url }}" target="_blank" rel="noopener">{{ s.act_label }}</a>{% endif %}
+        <span class="muted">{{ s.note }}</span>
+      {%- else %}
+        <span class="badge derived" title="{{ tr("Nota przy tym przepisie nie podaje daty albo jej nie ma.") }}">{{ tr("brak daty") }}</span>
+        <span class="muted">{{ tr("nie wiadomo, od kiedy ta zmiana obowiązuje") }}</span>
+      {%- endif %}
+    </div>
+  {%- endif %}
+{% endmacro %}
+
+{% macro words(item, name) %}
+  {%- set segs = item.fields.get(name) %}
+  {%- if segs %}
+    <span class="u-text">{% for seg in segs %}{% if seg.kind == 'del' %}<del class="zm-del">{{ seg.text }}</del>{% elif seg.kind == 'ins' %}<ins class="zm-ins">{{ seg.text }}</ins>{% else %}{{ seg.text }}{% endif %}{% endfor %}</span>
+  {%- elif item.row[name] %}
+    <span class="u-text">{{ render_unit_text(item.row[name], item.row['blocks']) }}</span>
+  {%- endif %}
+{% endmacro %}
+
+{% macro render(item, nav) %}
+{% set node = item.row %}
+<div class="unit {{ node['unit_type'] }}{{ ' zm-' ~ item.kind if item.kind != 'plain' }}{{ ' zm-ma' if item.changed }}" id="{{ node['path'] }}">
+  <span class="u-head">
+    {%- if item.kind == 'del' %}<span class="badge derived" title="{{ tr("brzmienie, które przestaje obowiązywać") }}">{{ tr("traci moc") }}</span>
+    {%- elif item.kind == 'ins' %}<span class="badge ok" title="{{ tr("brzmienie, które zaczyna obowiązywać") }}">{{ tr("nowe") }}</span>{% endif %}
+    <a href="{{ nav.url('/unit/' ~ node['path']) }}" title="{{ node['citation'] }}">{{ marker(node) }}</a>
+    {%- if node['heading'] %} <span class="u-heading">{{ node['heading'] }}</span>{% endif %}
+  </span>
+  {%- if item.kind != 'plain' %}
+    {%- if item.kind == 'del' %}<del class="zm-del">{{ words(item, 'intro_text') }}{{ words(item, 'text') }}</del>
+    {%- else %}<ins class="zm-ins">{{ words(item, 'intro_text') }}{{ words(item, 'text') }}</ins>{% endif %}
+  {%- else %}
+    {{ words(item, 'intro_text') }}{{ words(item, 'text') }}
+  {%- endif %}
+  {{ zrodlo(item) }}
+  {% if item.children %}
+    <div class="kids">{% for child in item.children %}{{ render(child, nav) }}{% endfor %}</div>
+  {% endif %}
+  {% if node['outro_text'] %}<div class="outro">{{ words(item, 'outro_text') }}</div>{% endif %}
+</div>
+{% endmacro %}

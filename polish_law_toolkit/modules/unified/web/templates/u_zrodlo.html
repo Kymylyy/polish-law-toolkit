@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Aktualność u źródła — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+{% set u = nav.u %}
+{% set last = u.last_check %}
+{# A new version is news, not a fault: it used to be drawn in the warning red,
+   so the first download of every act - by definition a "new" version - looked
+   like something had gone wrong at the source. #}
+{% set outcomes = {
+  'bez-zmian': ('bez zmian: ten sam PDF', 'ok'),
+  'nowa': ('nowa wersja: zapisano nowy PDF', ''),
+  'powrot': ('źródło wróciło do starszej wersji PDF-u', 'warn'),
+  'blad': ('błąd sprawdzania', 'warn'),
+  'brak-u': ('źródło nie ma już tekstu ujednoliconego tego aktu', 'warn')} %}
+
+<h1>{{ tr("Aktualność u źródła") }}</h1>
+<p class="stat-row">
+  <span class="mono" title="{{ act.eli }}">{{ act.display_address or (act.eli | adres) }}</span>
+  <span>{{ tr("%(w)s w rejestrze", w=plural(u.count, "wersja", "wersje", "wersji")) }}</span>
+</p>
+
+<div class="panel">
+  <h2 style="margin-top:0">{{ tr("Ostatnie sprawdzenie") }}</h2>
+  {% if last %}
+    <p style="margin:.2rem 0">
+      <span class="mono">{{ last.checked_at[:16] | replace("T", " ") }}</span> —
+      {% set label, tone = outcomes.get(last.outcome, (last.outcome, '')) %}
+      {% if last.outcome == 'nowa' and checks | length == 1 %}{% set label = 'pierwsze pobranie: zapisano PDF' %}{% endif %}
+      <span class="badge {{ tone }}">{{ label }}</span>
+    </p>
+    {% if last.error %}<p class="small err">{{ last.error }}</p>{% endif %}
+  {% else %}
+    <p class="muted">{{ tr("Tego aktu nie sprawdzano jeszcze u źródła.") }}</p>
+  {% endif %}
+  <p class="small muted" style="margin-bottom:.6rem">
+    {% if schedule.enabled %}
+      {{ tr("Wszystkie akty są sprawdzane co %(h)s h", h=schedule.hours | liczba) }}
+      ({{ tr("ostatnio: %(kiedy)s;", kiedy=schedule.last_finished_at[:16] | replace("T", " ") if schedule.last_finished_at else tr('jeszcze nie było')) }}
+      {{ tr("następnie ok. %(kiedy)s", kiedy=schedule.next_due.strftime('%Y-%m-%d %H:%M') if schedule.next_due else tr('wkrótce')) }}{% if schedule.late %} — <span class="err">{{ tr("spóźnione o %(w)s h", w=schedule.overdue_hours | round | int) }}</span>{% endif %}).
+    {% else %}
+{{ tr("Automatyczne sprawdzanie jest wyłączone. Włącza je zmienna") }}
+<span class="mono">{{ tr("POLISH_LAW_TOOLKIT_SPRAWDZAJ_U_CO_GODZIN") }}</span> {{ tr("(liczba godzin, 0 wyłącza).") }}
+{% endif %}
+  </p>
+  <form method="post" action="{{ nav.base }}/sprawdz" style="display:inline">
+    <button type="submit">{{ tr("Sprawdź teraz") }}</button>
+  </form>
+  {% if u.waiting %}
+  <form method="post" action="{{ nav.base }}/odczytaj" style="display:inline">
+    <button type="submit">{{ tr("Odczytaj czekające (%(w)s)", w=u.waiting | length) }}</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if u.waiting %}
+<div class="panel" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Czeka na odczyt") }}</h2>
+  <ul class="small">
+    {% for p in u.waiting %}
+    <li>{{ tr("wersja %(ordinal)s — zapisana, jeszcze nie odczytana", ordinal=p.ordinal) }}{% if p.read_error %}: <span class="err">{{ p.read_error }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="panel" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Historia sprawdzeń") }}</h2>
+  {% if checks %}
+  <table>
+    <thead><tr><th>{{ tr("Kiedy") }}</th><th>{{ tr("Wynik") }}</th><th>{{ tr("Wersja") }}</th><th title="{{ tr("Data ostatniej zmiany aktu w ELI") }}">{{ tr("Zmiana w ELI") }}</th><th></th></tr></thead>
+    <tbody>
+      {% for c in checks %}
+      <tr>
+        <td class="mono small">{{ c.checked_at[:16] | replace("T", " ") }}</td>
+        <td class="small">{{ outcomes.get(c.outcome, (c.outcome, ''))[0] }}</td>
+        <td class="small">{% if c.publication_id %}{% for p in u.publications if p.id == c.publication_id %}{{ p.ordinal }}{% endfor %}{% else %}—{% endif %}</td>
+        <td class="mono small">{{ c.eli_change_date[:10] if c.eli_change_date else '—' }}</td>
+        <td class="small err">{{ c.error or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted" style="margin:0">{{ tr("Brak wpisów.") }}</p>
+  {% endif %}
+</div>
+{% endblock %}

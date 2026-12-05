@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_wydanie.html" import opis as opis_wydania %}
+{% import "_zestawienie.html" as zestawienie %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% set base = nav.base %}
+{% set here = nav.url('/kontrola') %}
+{% block title %}{{ tr("Kontrola — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+{# The summary of one version's kontrola: what was compared, how many
+   differences wait for whom, and the checks.  The differences themselves are
+   on `/roznice` - this page used to carry both, one under the other, and
+   whoever wanted to know whether the import was sound scrolled past thirty
+   checks to reach the counts, and past the counts to reach ninety-eight
+   cards.  The export writes each of them as a file of its own beside this one
+   (`web/export/single.py`), so the links here stay links. #}
+<h1>{{ tr("Kontrola") }}</h1>
+<p class="small muted" style="margin-top:-.4rem">{{ tr("Czy odczyt PDF-u zgadza się z zapisanym tekstem.") }}</p>
+{{ rodzaje_.rodzaj(rodzaj_widoku(view)) }}
+<p class="stat-row">
+  <span>{{ act.title[:80] }}</span>
+  {# The same phrasing `/akt` puts over its own kontrola panel - one macro, so
+     the two pages cannot drift about which text they are describing. #}
+  <span>{{ opis_wydania(text, view) }}</span>
+</p>
+{% include "_version_bar.html" %}
+
+{# Before any verdict, the two sides it is a verdict about - for both kinds of
+   text, which is why this stands above the fork rather than inside it. #}
+{{ zestawienie.co_z_czym(text, view, nav, unit_count, checks, built | default(none)) }}
+{# "What made this side" - the same question one step back - is answered on
+   `/stan`, under "Przetwarzanie od nowa". #}
+
+{# A text some module built has no PDF, because nobody published it - so the
+   checks that compare a text with its file cannot be asked of it.  What it
+   does not mean is that nothing was checked: the checks that read the tree
+   alone ran, and they are what the green badge counts. #}
+{% if not ma_plik(text) %}
+<div class="panel err" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Kontrola jest tu niepełna") }}</h2>
+  <p class="small">
+{{ tr("Ta wersja nie ma pliku PDF, więc nie można sprawdzić, czy odczyt jest wierny. Wykonano tylko kontrole, które PDF-u nie potrzebują (np. numerację artykułów) — są niżej.") }}
+</p>
+  {% for fragment in fragments('no_file_notes') %}{% include fragment %}{% endfor %}
+</div>
+
+<div class="panel" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Sprawdzenia") }}</h2>
+  {% include "_kontrole.html" %}
+</div>
+{% else %}
+
+{# The three tabs of `/roznice` as three numbers, each the way onto its tab.
+   The same counts the tabs print (`routes.review._tabs`), so a figure here
+   cannot disagree with the list it leads to. #}
+<div class="wynik-kafle">
+  {% for key, label in tab_labels.items() %}
+  <a class="kafel {{ 'warn' if key == 'uwaga' and karty[key] }}" href="{{ nav.url('/roznice', karta=key) }}">
+    <span class="liczba">{{ karty[key] }}</span>
+    <span class="etykieta">{{ label }}</span>
+  </a>
+  {% endfor %}
+</div>
+<p class="small muted" style="margin-top:.3rem">
+{{ tr("Różnice między tekstem a PDF-em. Obejrzysz je w") }} <a href="{{ nav.url('/roznice') }}">{{ tr("Różnicach z PDF") }}</a>.
+</p>
+
+{% if not export_mode and nav.area == 'u' %}
+<p class="small muted" style="margin-top:.3rem">
+{{ tr("Liczba przy zakładce „Kontrola” to suma jej podzakładek (najedź, żeby zobaczyć rozbicie).") }}
+</p>
+{% endif %}
+
+<div class="panel" style="margin-top:1rem">
+  <h2 style="margin-top:0">
+{{ tr("Sprawdzenia") }}
+{% if not eksport(request) %}
+    <a class="small badge" style="float:right; font-weight:normal"
+       href="{{ nav.url('/export.zip') }}"
+       title="{{ tr("Pobierz tekst i wyniki kontroli jako pliki, do czytania poza programem.") }}">{{ tr("⬇ Eksport") }}</a>
+    {% endif %}
+  </h2>
+  {% include "_kontrole.html" %}
+</div>
+
+{% for fragment in fragments('check_summary') %}{% include fragment %}{% endfor %}
+{% endif %}
+
+{% endblock %}

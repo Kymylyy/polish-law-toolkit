@@ -1,0 +1,217 @@
+<!doctype html>
+{#- The reader's theme is a cookie the header's switch sets, read here so the page
+    is drawn in it from the first paint.  An export is a file for anyone, so it
+    never takes one reader's choice with it. #}
+{%- set motyw = request.cookies.get("motyw") if request is defined and not eksport(request) else None %}
+<html lang="{{ language() if request is defined and not eksport(request) else 'pl' }}"{% if motyw in ("light", "dark") %} data-theme="{{ motyw }}"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ tr("Polskie prawo") }}{% endblock %}</title>
+{# The stylesheet is one file for the pages of the application, which the browser
+   keeps between them (`/static/base.css`, versioned by its content), and goes
+   inline into an export, which has to be one file that opens anywhere. #}
+{% if eksport(request) %}<style>
+{% include "_base.css" %}</style>
+{% else %}<link rel="stylesheet" href="/static/base.css?v={{ base_css_version() }}">
+{% endif %}{# KaTeX typesets the formulas of a provision (`render_unit_text`); the export
+   carries none of it and keeps their plain rendering. #}
+{% if katex_available and not eksport(request) %}<link rel="stylesheet" href="/static/katex/katex.min.css">
+<script defer src="/static/katex/katex.min.js"></script>
+<script defer src="/static/formulas.js?v={{ formulas_js_version() }}"></script>
+{% endif %}<style>{{ area_css() | safe }}</style>
+{% for fragment in fragments('head_styles') %}{% include fragment %}{% endfor %}
+</head>
+{% set obszar = area_of(request) if request is defined else '' %}
+<body class="{{ 'obszar-' ~ obszar if obszar }}">
+<a class="skip" href="#tresc">{{ tr("Przejdź do treści") }}</a>
+<header class="top">
+  <div class="inner">
+    {% if eksport(request) %}
+    <span class="brand">{{ tr("Polskie prawo") }}</span>
+    {% else %}
+    <span class="brand"><a href="/">{{ tr("Polskie prawo") }}</a></span>
+    {# The pills: the places the modules switched on read law in, drawn as
+       they declare (`Module.areas`).  The counters beside a pill come from
+       the module's own function, over the page's status strip. #}
+    {% set strip_state = request.state.status if request is defined and request.state.status else {} %}
+    {# A person who has to change a temporary password first is sent to /ustawienia/haslo
+       by every page (`app._with_accounts`), so a bar of links that all lead there would
+       only look broken: the bar shows the way out and the name, nothing else. #}
+    {% set locked = request.state.person and request.state.person.must_change_password %}
+    {% if not locked %}
+    <nav class="areas" aria-label="{{ tr('Obszary programu') }}">
+      {% for a in areas() %}
+      <a href="{{ a.path }}" class="area-{{ a.area }} {{ 'on' if obszar in a.lit_in }}"
+         title="{{ tr(a.title) }}">{{ tr(a.label) }}{% for text, hint in pill_badges(a, strip_state) %}<span class="badge warn" title="{{ tr(hint) }}">{{ tr(text) }}</span>{% endfor %}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    {% set tool_list = tools(request.url.path if request is defined else '') %}
+    <nav aria-label="{{ tr('Menu główne') }}">
+      {% if not locked %}
+      <a href="/search">{{ tr("Szukaj w treści") }}</a>
+      {# Queue, automats and the modules' own tabs (mass download) are one area: "Zadania". A module
+         that should run by itself and does not shows as a badge here, and the link then opens
+         the page that explains why. #}
+      {% set stoja = automaty_stoja() %}
+      <a href="{{ '/automaty' if stoja else '/zadania' }}"
+         {% if stoja %}title="{{ tr('Nie działa sam: %(nazwy)s', nazwy=stoja | map(attribute='label') | map('tr_') | join(', ')) }}"{% endif %}>{{ tr("Zadania") }}{% if stoja %}<span class="badge warn">{{ stoja | length }} {{ tr('stoi') if stoja | length == 1 else tr('stoją') }}</span>{% endif %}</a>
+      {% if tool_list %}
+      <details class="tools {{ 'on' if tool_list | selectattr('on') | list }}">
+        <summary>{{ tr("Narzędzia") }}</summary>
+        <div class="menu">
+          {% for t in tool_list %}<a href="{{ t.href }}" title="{{ tr(t.title) }}" class="{{ 'on' if t.on }}">{{ tr(t.label) }}</a>{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <a href="/objasnienia">{{ tr("Pomoc") }}</a>
+      <a href="{{ settings_tabs()[0].path }}">{{ tr("Ustawienia") }}</a>
+      {% endif %}
+      {% if not eksport(request) %}
+      {# The language: a link per other language, which sets the cookie and comes back here. #}
+      {% for code, name in languages.items() if code != language() %}<a class="jezyk" href="/jezyk/{{ code }}?wroc={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}" lang="{{ code }}" title="{{ name }}">{{ code | upper }}</a>{% endfor %}
+      <button type="button" class="ghost small motyw" id="motyw" hidden>◐</button>
+      <script>
+        /* Auto (the system's), light, dark, and round again.  Kept in a cookie
+           for a year, so the server draws the next page in it straight away. */
+        (function () {
+          var button = document.getElementById("motyw"), root = document.documentElement;
+          var names = {"": {{ tr("auto") | tojson }}, light: {{ tr("jasny") | tojson }}, dark: {{ tr("ciemny") | tojson }}};
+          var label = {{ tr("Motyw") | tojson }}, hint = {{ tr("Motyw: %(nazwa)s (auto = jak w systemie). Kliknij, by zmienić.", nazwa="__") | tojson }};
+          var next = {"": "light", light: "dark", dark: ""};
+          function show() {
+            var now = root.getAttribute("data-theme") || "";
+            button.textContent = label + ": " + names[now];
+            button.title = hint.replace("__", names[now]);
+          }
+          button.addEventListener("click", function () {
+            var chosen = next[root.getAttribute("data-theme") || ""];
+            if (chosen) {
+              root.setAttribute("data-theme", chosen);
+              document.cookie = "motyw=" + chosen + "; path=/; max-age=31536000; SameSite=Lax";
+            } else {
+              root.removeAttribute("data-theme");
+              document.cookie = "motyw=; path=/; max-age=0; SameSite=Lax";
+            }
+            show();
+          });
+          button.hidden = false;
+          show();
+        })();
+      </script>
+      {% endif %}
+    </nav>
+    {%- if request.state.person %}
+    {# The account is not part of the navigation: it sits apart, at the right end of the row. #}
+    <form method="post" action="/wyloguj" class="konto"><a href="/ustawienia/haslo" title="{{ tr('Twoje konto: zmiana hasła') }}">{{ tr("Konto") }}: {{ request.state.person.label }}</a> <button type="submit" class="linkbtn">{{ tr("Wyloguj") }}</button></form>
+    {%- endif %}
+    {% endif %}
+  </div>
+  {# The second row: the areas that share a pill (each kind of an act's texts a module reads). #}
+  {% if not locked and not eksport(request) and sub_areas(obszar) %}
+  <nav class="subareas" aria-label="{{ tr('Podobszary') }}">
+    {% for s in sub_areas(obszar) %}<a href="{{ s.path }}" title="{{ tr(s.title) }}" class="subarea-{{ s.key }} {{ 'on' if s.on }}">{{ tr(s.label) }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  {% if nav %}{% include "_actnav.html" %}{% endif %}
+  {# An act of another area (EU law) offers its own bar, built from the same classes. #}
+  {% block actbar_extra %}{% endblock %}
+  {% if nav and not eksport(request) %}
+    {# A module that knows the order of the work on an act shows that instead
+       (slot `act_strip`); without one, what is missing. #}
+    {% set strip = fragments('act_strip') if nav.os else [] %}
+    {% if strip %}{% for fragment in strip %}{% include fragment %}{% endfor %}
+    {% else %}{% include "_kompletnosc.html" %}{% endif %}
+  {% endif %}
+  {% if not eksport(request) and offline_mode() %}
+    <p class="panel small tryb-offline" role="status"><strong>{{ tr("Tryb offline.") }}</strong>
+      {{ tr("Zadania wysyłające zapytania na zewnątrz są wstrzymane, a reszta kolejki pracuje.") }}
+      <a href="/ustawienia/kolejka#offline">{{ tr("Wyłącz w zakładce „Rytm i limity”") }}</a></p>
+  {% endif %}
+  {# Not on the queue itself: the page below says the same, at length, and refreshes itself. #}
+  {% if not eksport(request) and not (request is defined and request.url.path == '/zadania') %}
+    {% set status = request.state.status if request is defined else None %}
+    {% include "_status.html" %}
+  {% endif %}
+</header>
+<main id="tresc">
+{% if not eksport(request) %}{% include "_komunikaty.html" %}{% endif %}
+{% block content %}{% endblock %}
+</main>
+{% if not eksport(request) %}<footer class="prawa">{{ tr("© 2026 Mikołaj Kondej, Poznań ·") }} <a href="/licencje" title="{{ tr('Licencja programu i każdego zainstalowanego modułu') }}">{{ tr("Licencje") }}</a> · {{ tr("Teksty z") }} <a href="https://api.sejm.gov.pl/eli_pl.html" rel="noopener">{{ tr("serwisu ELI Sejmu") }}</a>, {{ tr("bez mocy urzędowej") }} · <a href="/objasnienia#o-programie">{{ tr("O programie") }}</a> · <span class="srv-version" title="{{ server_version().title }}">{{ tr("wersja") }} {{ server_version().label }}</span></footer>{% endif %}
+{% if not eksport(request) %}
+<script>
+/* The strip refreshes in place.  It used to be a <meta refresh> on two pages,
+   one of which reloaded a review page under a reviewer every five
+   seconds and took their half-typed correction with it.  That is the whole
+   reason there is any JavaScript here - so this code must never reload the
+   page either.  It fetches the strip as markup from `/stan` and swaps that one
+   element; it touches nothing else.
+
+   The page is rendered whole by the server and is correct without this; it
+   just stops being live.  The static export never sees it. */
+(function () {
+  /* The queue page has no strip (`_status.html` is left out there) and refreshes itself. */
+  if (document.getElementById("kolejka")) { return; }
+  var IDLE = 30000, BUSY = 4000, timer = null;
+  var header = document.querySelector("header.top");
+
+  /* The sticky sidebar clears the header, whose height changes as the strip
+     comes and goes - so the offset is measured rather than hard-coded. */
+  function measure() {
+    if (header) document.documentElement.style.setProperty(
+      "--header-h", (header.getBoundingClientRect().height / 16) + "rem");
+  }
+
+  /* The strip's markup comes from the server, already rendered by
+     `_status.html` - the same template that put it on the page in the first
+     place.  It used to be rebuilt here in JavaScript instead, which meant two
+     sources of truth for the same six sentences, in two languages, drifting
+     apart every time either was edited. */
+  function paint(html) {
+    var bar = document.getElementById("statusbar");
+    var empty = !html || !html.trim();
+    if (empty) {
+      if (bar) { bar.remove(); measure(); }
+      return false;
+    }
+    if (bar) {
+      bar.outerHTML = html;
+    } else if (header) {
+      /* Appended rather than reloaded: a reload is exactly what this replaced,
+         and it would take an unsaved correction with it. */
+      header.insertAdjacentHTML("beforeend", html);
+    }
+    measure();
+    return true;
+  }
+
+  /* Behind a reverse proxy that serves the app under a path prefix and rewrites
+     only HTML attributes, a "/stan" written here would hit the proxy's root.  The
+     stylesheet link is such an attribute, so what stands before "/static/" in its
+     href is the prefix (empty at the root, or when the page is an export). */
+  var sheet = document.querySelector('link[rel="stylesheet"][href*="/static/base.css"]');
+  var prefix = sheet ? sheet.getAttribute("href").split("/static/base.css")[0] : "";
+
+  function tick() {
+    fetch(prefix + "/stan", {headers: {"Accept": "text/html"}})
+      /* Only the strip itself: a redirect (to the login form, once the
+           session has ended) is a whole page, and pasting that in would
+           repeat the header. */
+      .then(function (r) { return r.ok && !r.redirected ? r.text() : null; })
+      .then(function (html) {
+        schedule(html === null ? IDLE : (paint(html) ? BUSY : IDLE));
+      })
+      .catch(function () { schedule(IDLE); });
+  }
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(tick, ms); }
+
+  measure();
+  window.addEventListener("resize", measure);
+  schedule(document.getElementById("statusbar") ? BUSY : IDLE);
+})();
+</script>
+{% endif %}
+</body>
+</html>

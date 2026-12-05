@@ -1,0 +1,119 @@
+{# The queue itself, drawn the way a browser draws its downloads: what runs now as a card with
+   its bar, what comes after as a numbered card that says when it will start, what ended as a
+   list of one line each.  A fragment, so the page can refresh it in place without reloading -
+   `zadania.html` says why.
+
+   Gone on purpose: the AUTO/RĘCZNE badges (a sentence says who asked), the worker's place
+   ("cała kolejka"), the job's name echoed as its subject, raw UTC stamps in a mono font and the
+   tile that read "za co najmniej poniżej minuty".  Each of those was the program describing
+   itself; a person wants to know what is being done and whether they have to do anything. #}
+{% macro kto(r) %}{% if r.origin == 'auto' %}{{ tr("Uruchomione automatycznie") }}{% else %}{{ tr("Zlecone przez Ciebie") }}{% endif %}{% endmacro %}
+{% macro stop_form(r, queued) %}
+{# Three jobs, three honest sentences.  A queued run has done nothing and loses
+   nothing; a working one has its process killed mid-step; a run that waits at
+   an external service is not killed at all, because what it is waiting on was
+   paid for and is collectable. #}
+{% if r.kind == 'propose' %}
+  {% set ask = 'Wstrzymać to zadanie? Wysłane już pytania są opłacone i poczekają — „wznów” je odbierze.' %}
+  {% set word = 'Wstrzymaj' %}
+{% elif queued %}
+  {% set ask = 'Usunąć to zadanie z kolejki? Jeszcze nie ruszyło, więc nic nie przepadnie.' %}
+  {% set word = 'Usuń z kolejki' %}
+{% else %}
+  {% set ask = 'Przerwać to zadanie teraz? To, co już zapisano, zostaje; przerwany krok trzeba będzie zlecić ponownie.' %}
+  {% set word = 'Zatrzymaj' %}
+{% endif %}
+<form method="post" action="/zadania/{{ r.id }}/zatrzymaj" onsubmit="return confirm('{{ ask }}');">
+  <button class="small ghost" type="submit">{{ word }}</button>
+</form>
+{% endmacro %}
+{% macro co(r) %}{{ r.title }}{% if r.subject and not r.batch %}: {{ r.subject | adres }}{% endif %}{% endmacro %}
+
+{% set stoi = (plany or []) | selectattr('verdict.level', 'in', ['stop', 'paused', 'decide']) | list %}
+{% if stoi %}
+<p class="panel small" role="alert" style="margin:0 0 1rem"><strong class="warn-text">{{ tr("Nie ruszy samo, dopóki tego nie włączysz:") }}</strong>
+  {% for p in stoi %}{{ p.title }}{{ ', ' if not loop.last }}{% endfor %}.
+  <a href="/automaty">{{ tr("Zobacz, jak to włączyć →") }}</a></p>
+{% endif %}
+
+<div class="kolejka-sekcja">{{ tr("Teraz") }}</div>
+{% if stan.working %}
+{% for r in stan.working %}
+<div class="praca teraz">
+  <div class="ikona" aria-hidden="true">⟳</div>
+  <div>
+    <h3 title="{{ r.detail }}">{{ r.title }}</h3>
+    {% if r.progress or (r.subject and not r.batch) %}<div class="opis">{% if r.subject and not r.batch %}{{ r.subject | adres }}{% if r.progress %} · {% endif %}{% endif %}{{ r.progress or '' }}</div>{% endif %}
+    {% if r.postep %}
+    <div class="pasek-pracy"><i style="width:{{ r.postep.percent }}%"></i></div>
+    <div class="small">{{ r.postep.done }} z {{ r.postep.total }}{% if r.postep.unit %} {{ r.postep.unit }}{% endif %}{% if r.eta %} · {{ r.eta | zostalo }}{% endif %}</div>
+    {% elif r.batch and r.batch.total %}
+    <div class="small">{{ tr("%(done)s z %(total)s aktów", done=r.batch.done, total=r.batch.total) }}{% if r.eta %} · {{ r.eta | zostalo }}{% endif %}</div>
+    {% elif r.eta %}<div class="small">{{ r.eta | zostalo }}</div>{% endif %}
+    {% if r.no_process %}<div class="small err">{{ tr("Ta praca nie daje znaku życia. Jeśli po minucie nadal nic się nie dzieje, zatrzymaj ją.") }}</div>{% endif %}
+    <div class="kto">{{ kto(r) }}, {{ (r.working_since or r.started_at) | kiedy }}</div>
+  </div>
+  <div class="akcje"><a class="small" href="/importy/{{ r.id }}">{{ tr("Szczegóły") }}</a>{% if not eksport(request) %}{{ stop_form(r, false) }}{% endif %}</div>
+</div>
+{% endfor %}
+{% else %}
+<p class="muted">{{ tr("Program teraz odpoczywa. Gdy coś zlecisz albo ruszy praca z rytmu, pojawi się tutaj.") }}</p>
+{% endif %}
+
+{% macro queued_card(r, number) %}
+<div class="praca">
+  <div class="ikona muted" aria-hidden="true">{{ number }}</div>
+  <div>
+    <h3 title="{{ r.detail }}">{{ co(r) }}</h3>
+    <div class="opis muted" title="{{ r.waits_for | join('; ') }}">{{ r.starts_when or 'Ruszy sama, gdy przyjdzie jej kolej.' }}{% if r.eta %} {{ tr("Zwykle trwa ok. %(left)s.", left=r.eta.left) }}{% endif %}</div>
+    <div class="kto">{{ kto(r) }}, {{ r.started_at | kiedy }}</div>
+  </div>
+  <div class="akcje"><a class="small" href="/importy/{{ r.id }}">{{ tr("Szczegóły") }}</a>{% if not eksport(request) %}{{ stop_form(r, true) }}{% endif %}</div>
+</div>
+{% endmacro %}
+{% if stan.queued %}
+<div class="kolejka-sekcja">{{ tr("Potem") }} <span class="muted">({{ stan.queued | length }})</span></div>
+{% for item in stan.queue_items %}
+  {% if item.group %}
+  <details class="praca-grupa" data-grupa="{{ item.key }}">
+    <summary><strong>{{ item.group | length }}× {{ item.title }}</strong>
+      <span class="muted small">{{ tr("— ruszą same, jedna po drugiej (rozwiń)") }}</span></summary>
+    {% for m in item.group %}{{ queued_card(m.run, m.number) }}{% endfor %}
+  </details>
+  {% else %}{{ queued_card(item.run, item.number) }}{% endif %}
+{% endfor %}
+{% endif %}
+
+{# Work a module has sent to a service of its own does not move when ours does,
+   and what to do about each kind of waiting differs; the module says so here. #}
+{% for fragment in fragments('queue_notes') %}{% include fragment %}{% endfor %}
+
+{% if recent %}
+<div class="kolejka-sekcja">{{ tr("Ostatnio zakończone") }}</div>
+<ul class="zrobione">
+  {% for item in recent %}{% set r = item.run %}
+  {% set label, tone = run_status(r.status) %}
+  <li>
+    <span class="{{ 'ok-text' if r.status == 'ok' and not r.holes else 'warn-text' if r.status == 'error' or r.holes else 'muted' }}" aria-hidden="true">{{ '✓' if r.status == 'ok' and not r.holes else '✗' if r.status == 'error' else '!' if r.holes else '–' }}</span>
+    <span class="czas">{{ r.started_at | kiedy }}</span>
+    {% if item.series %}
+    <span><strong>{{ item.series | length }} × {{ r.title }}</strong>
+      <span class="muted">{{ tr("· zakończone") }}{% if r.origin == 'auto' %} {{ tr("· automatycznie") }}{% endif %} {{ tr("· od %(w)s", w=item.series[-1].run.started_at | kiedy) }}</span>
+      <details class="small muted"><summary>{{ tr("które") }}</summary>
+        {% for m in item.series %}<a href="/importy/{{ m.run.id }}">{{ m.run.subject | adres if m.run.subject else m.run.started_at | kiedy }}</a>{{ ' · ' if not loop.last }}{% endfor %}</details>
+    </span>
+    {% else %}
+    <span><strong>{{ co(r) }}</strong>
+      {% if item.count > 1 %}<span class="muted" title="{{ tr("Tyle razy z rzędu to samo, z tym samym skutkiem.") }}"> × {{ item.count }}</span>{% endif %}
+      <span class="muted">· {% if r.status == 'error' %}{{ label }}{% if r.error %}: <span title="{{ r.error }}">{{ r.error_text }}</span>{% endif %}{% elif r.holes %}<span title="{{ r.holes }}">{{ tr("zakończone z uwagami") }}</span>{% else %}{{ label }}{% endif %}{% if r.origin == 'auto' %} {{ tr("· automatycznie") }}{% endif %}</span>
+      {% if item.count > 1 %}<details class="small muted"><summary>{{ tr("wszystkie %(count)s", count=item.count) }}</summary>
+        {% for m in item.all %}<a href="/importy/{{ m.id }}">{{ m.started_at | kiedy }}</a>{{ ' · ' if not loop.last }}{% endfor %}</details>{% endif %}
+    </span>
+    {% endif %}
+    <a class="small" href="/importy/{{ r.id }}">{{ tr("Szczegóły") }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% include "_zadania_plany.html" %}

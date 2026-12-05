@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Pełny log pobierania masowego — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Pełny log pobierania masowego") }}</h1>
+<p class="small"><a href="/pobieranie">{{ tr("← panel pobierania") }}</a> · <a href="/pobieranie/log?format=txt">{{ tr("pobierz jako tekst") }}</a></p>
+
+<div class="panel">
+  <strong>{{ tr("Akty, których ostatnia próba skończyła się błędem (%(w)s)", w=errors|length) }}</strong>
+  {% if errors %}
+    <ul class="small">
+      {% for row in errors %}<li><span class="mono">{{ row.eli }}</span> {{ tr("(%(kind)s, próba %(attempts)s", kind=row.kind, attempts=row.attempts) }}{% if row.state == 'wstrzymany' %}{{ tr(", odłożony") }}{% endif %}) — {{ row.last_error }}</li>{% endfor %}
+    </ul>
+  {% else %}
+    <p class="small"><span class="badge ok">{{ tr("brak błędów") }}</span></p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <strong>{{ tr("Co zgłosiły przebiegi (%(w)s)", w=run_failures|length) }}</strong>
+  {% if run_failures %}
+    <ul class="small">{% for line in run_failures %}<li class="muted">{{ line }}</li>{% endfor %}</ul>
+  {% else %}
+    <p class="small muted">{{ tr("Żadna z zapamiętanych przebiegów nie zgłosiła błędów.") }}</p>
+  {% endif %}
+</div>
+
+{% endblock %}

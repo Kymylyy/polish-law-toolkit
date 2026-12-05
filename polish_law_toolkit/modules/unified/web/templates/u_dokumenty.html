@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_etapy.html" import etapy as pasek %}
+{% block title %}{{ tr("%(title)s — Polskie akty prawne", title=r.title) }}{% endblock %}
+{% block content %}
+{% set page = "/ujednolicone/" ~ r.publisher ~ "/" ~ r.year ~ "/" ~ r.position %}
+
+<p class="small"><a href="/ujednolicone">{{ tr("← Polskie akty prawne") }}</a></p>
+<h1 style="margin-bottom:.2rem">{{ r.title }}</h1>
+<p class="stat-row" style="margin-top:0">
+  <span class="mono" title="{{ r.eli }}">{{ r.display_address }}</span>
+  {% if r.in_force in ("NOT_IN_FORCE", 0) %}<span class="badge muted">{{ tr("nie obowiązuje") }}</span>
+  {% elif r.in_force in ("IN_FORCE", 1) %}<span class="badge ok">{{ tr("obowiązuje") }}</span>{% endif %}
+  {% if r.change_date %}<span class="small muted">{{ tr("ostatnia zmiana u źródła: %(w)s", w=r.change_date[:10]) }}</span>{% endif %}
+  <form method="post" action="/ujednolicone/ulubione" style="display:inline">
+    <input type="hidden" name="eli" value="{{ r.eli }}">
+    <input type="hidden" name="wroc" value="{{ page }}/dokumenty">
+    <button class="ghost small" type="submit">{{ '★ ulubiony' if r.favorite else '☆ dodaj do ulubionych' }}</button>
+  </form>
+</p>
+
+{% if not (r.text_id or r.otwiera_zastepczo) %}
+<p class="panel" role="status">
+{{ tr("Ten akt nie ma jeszcze tekstu. Pobierz go poniżej.") }}
+</p>
+{% endif %}
+
+<h2>{{ tr("Dokumenty i pobieranie") }}</h2>
+{% set fl = etapy_dla("unified", [r.act_id]) %}
+{% include "_dokumenty_aktu.html" %}
+
+{% if r.text_id or r.otwiera_zastepczo %}
+<p class="small muted" style="margin-top:1rem">
+  <a href="{{ page }}">{{ tr("Czytaj akt") }}</a>
+  {% for fragment in fragments('dokumenty_odnosniki') %}{% include fragment %}{% endfor %}
+</p>
+{% endif %}
+{% endblock %}

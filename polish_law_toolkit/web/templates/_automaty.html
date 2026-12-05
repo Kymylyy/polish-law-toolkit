@@ -1,0 +1,67 @@
+{# Who does a step, as one sentence a person reads without a legend: "Program sam, co 12 godzin",
+   "Program, zaraz po poprzednim etapie", "Ty, klikając przycisk".  It replaced the four capital-letter
+   badges (AUTOMAT, PO POPRZEDNIM, PRZYCISK, DECYDUJESZ TY) and the legend that explained them. #}
+{% macro kto_robi(step) %}
+{% set row = step.row %}
+{% if step.driver == 'auto' and row %}
+  {% set v = row.verdict %}
+  {% if v.level == 'ok' %}<span class="ok-text">{{ tr("● Program sam") }}{% if row.plan.rhythm %}, {{ row.plan.rhythm }}{% endif %}</span>
+  {% elif v.level == 'packages' %}<span class="ok-text">{{ tr("● Dane przychodzą z innego komputera") }}</span>
+  {% elif v.level == 'decide' %}<span class="warn-text">{{ tr("■ Czeka na Twoją decyzję, czy ten komputer ma to robić") }}</span>
+  {% elif v.level == 'paused' %}<span class="warn-text">{{ tr("⏸ Wstrzymane przez Ciebie") }}</span>
+  {% else %}<span class="warn-text">{{ tr("■ Program mógłby to robić sam, ale automat jest wyłączony") }}{% if row.plan.rhythm %} {{ tr("(zalecane: %(rhythm)s)", rhythm=row.plan.rhythm) }}{% endif %}</span>{% endif %}
+{% elif step.driver == 'after' %}
+  {% if row and row.verdict.level in ('stop', 'paused', 'decide') %}<span class="warn-text">{{ tr("■ Program, ale dopiero gdy włączysz automat poprzedniego etapu") }}</span>
+  {% else %}<span class="ok-text">{{ tr("● Program, zaraz po poprzednim etapie") }}</span>{% endif %}
+{% elif step.driver == 'button' %}<span class="warn-text">{{ tr("Ty, klikając przycisk") }}</span>
+{% elif step.driver == 'you' %}<span class="muted">{{ tr("Ty: program czeka na Twoją decyzję") }}</span>
+{% endif %}
+{%- endmacro %}
+
+{# One kind of text's path through the five steps, as five boxes with arrows (`.sciezka`).  With
+   `counts`, each box carries how many texts have reached that step. #}
+{% macro sciezka(m, counts=false) %}
+<div class="sciezka">
+  {% for s in m.steps %}
+  {% set stoi = s.row and s.driver in ('auto', 'after') and s.row.verdict.level in ('stop', 'paused', 'decide') %}
+  <div class="krok {{ s.driver }}{{ ' stoi' if stoi }}">
+    <span class="small muted">{{ loop.index }}.</span> <span class="nazwa" style="display:inline">{{ s.label }}</span>
+    {% if counts %}{% if s.count and s.count[1] %}<span class="liczba">{{ s.count[0] }} <span class="small muted">z {{ s.count[1] }}</span></span>{% else %}<span class="liczba muted">–</span>{% endif %}{% endif %}
+    {% if s.driver == 'na' %}<span class="co muted">{{ tr("Ten rodzaj tekstów nie ma tego etapu.") }}</span>
+    {% else %}
+    <span class="co">{{ s.what }}</span>
+    <div class="small"><span class="muted">{{ tr("Robi:") }}</span> {{ kto_robi(s) }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# The one question a module asks instead of a hidden switch (`spec.Decision`). #}
+{% macro decyzja(m, editable) %}
+{% if m.decision %}{% set d = m.decision.plan.decision %}{% set v = m.decision.verdict %}
+<section class="panel" id="decyzja">
+  <h2 style="margin-top:0">{{ d.question }}</h2>
+  <p class="small" style="max-width:52rem">{{ d.explain }}</p>
+  {% if v.level == 'packages' %}
+  <p><strong>{{ tr("● Dostaje paczki.") }}</strong> <span class="muted">{{ tr("Ten komputer niczego nie pobiera, tak ustawiłeś; to poprawny stan.") }}</span></p>
+  {% endif %}
+  <div class="decyzja-karty">
+    <form method="post" action="/automaty/{{ m.name }}/decyzja" class="panel {{ 'wybrane' if v.level != 'packages' and v.level != 'decide' }}">
+      <strong>{{ tr("Tak, ten komputer pobiera") }}</strong> <span class="driver driver-auto">{{ tr("ZALECANE") }}</span>
+      <p class="small" style="margin:.4rem 0">{{ tr("Włączy automaty z zalecanym rytmem:") }}</p>
+      <ul class="small" style="margin:0 0 .6rem 1.2rem">{% for e in d.yes_effects %}<li>{{ e }}</li>{% endfor %}</ul>
+      <input type="hidden" name="wybor" value="pobieraj">
+      <button {{ '' if editable else 'disabled' }}>{{ tr("Pobieraj na tym komputerze") }}</button>
+    </form>
+    <form method="post" action="/automaty/{{ m.name }}/decyzja" class="panel {{ 'wybrane' if v.level == 'packages' }}">
+      <strong>{{ tr("Nie, dane przyjdą z innego komputera") }}</strong>
+      <p class="small" style="margin:.4rem 0">{{ tr("Automaty zostają wyłączone, a moduł pokazuje „● Dostaje paczki”. To też jest „działa”, nie błąd.") }}</p>
+      <input type="hidden" name="wybor" value="paczki">
+      <button class="secondary" {{ '' if editable else 'disabled' }}>{{ tr("Ten komputer tylko wczytuje paczki") }}</button>
+    </form>
+  </div>
+  {% if not editable %}<p class="small muted">{{ tr("Odpowiedź zapisuje tylko serwer nasłuchujący na tym komputerze.") }}</p>{% endif %}
+</section>
+{% endif %}
+{% endmacro %}

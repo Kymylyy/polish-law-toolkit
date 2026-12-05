@@ -1,0 +1,226 @@
+{# The import checks, as things a person can act on.
+
+   One partial, used by `/kontrola` and by `/akt`, because they were two
+   renderings of the same rows that disagreed: this one knew about
+   `applicable`, the other did not, so every derived version reported one
+   warning per inapplicable check on the act page and none on the other.
+
+   Three things changed beyond that.  A check now carries a verdict, so one
+   that failed and has been looked into stops being indistinguishable from one
+   nobody has opened.  "Szczegóły" is offered whether the check passed or not -
+   the evidence for a pass was previously unreachable, which is an odd thing
+   for a page whose whole subject is evidence.  And `value` is shown; it was
+   stored on every check, documented as "the number the badge shows", and
+   rendered nowhere.
+
+   `checks` is `_checks_with_items`; `nav` the act's navigation; `here` the URL
+   to come back to.  `eksport(request)` drops every form, as everywhere else. #}
+
+{% macro drilldown(c, nav) %}
+  {# A check a module assembles (`Module.soft_checks`) brings its own link: the
+     fragments of the `check_link` slot answer for the check `c` they know and
+     draw nothing for any other. #}
+  {%- set extra_link -%}{% for fragment in fragments('check_link') %}{% include fragment %}{% endfor %}{%- endset -%}
+  {%- if c.name == 'reattached' -%}
+    {# Every correction the parser made, not only the lines it moved - in
+       groups of a like sort, see `diffing.DIFF_GROUPS`. #}
+    <a class="small check-link" href="{{ nav.url('/roznice', kind='poprawki') }}">{{ 'w różnicach →' if not c.passed else 'szczegóły →' }}</a>
+  {%- else -%}
+  {%- set diff_kinds = ['reading_order', 'unit_ending', 'split_tail',
+                        'swallowed_marker', 'numbering_gap',
+                        'section_sequence', 'sibling_order', 'chapter_opening',
+                        'foreign_text', 'edge_text', 'independent_reading', 'blank_page'] -%}
+  {%- if c.name in diff_kinds -%}
+    <a class="small check-link" href="{{ nav.url('/roznice', kind=c.name) }}">{{ 'w różnicach →' if not c.passed else 'szczegóły →' }}</a>
+  {%- elif c.name == 'unclosed_citation' -%}
+    <a class="small check-link" href="{{ nav.url('/cytaty') }}">{{ tr("szczegóły →") }}</a>
+  {%- elif c.name == 'atypical_content' -%}
+    <a class="small check-link" href="{{ nav.url('/roznice', kind='atypical') }}">{{ 'w różnicach →' if not c.passed else 'szczegóły →' }}</a>
+  {%- elif c.name == 'unit_match' -%}
+    {# Failing, the useful view is what nobody has approved; passing, it is all
+       of them - the evidence for the pass, which had no link at all before. #}
+    <a class="small check-link"
+       href="{{ nav.url('/roznice', karta='uwaga' if not c.passed else 'wyjasnione') }}">{{ 'w różnicach →' if not c.passed else 'szczegóły →' }}</a>
+  {%- elif c.name == 'article_order' -%}
+    {# Both articles' source lines, what the database made of them, and the PDF
+       opened at the descending header - see `_numeracja.html`.  Until this,
+       "Art. 140 → Art. 14zo" expanded to "Art. 140 → Art. 14zo". #}
+    <a class="small check-link" href="{{ nav.url('/roznice', kind='article_order') }}">{{ tr("szczegóły →") }}</a>
+  {%- elif c.name == 'identity' -%}
+    {% if nav.os %}<a class="small check-link" href="{{ nav.url('/tozsamosc') }}">{{ tr("szczegóły →") }}</a>{% endif %}
+  {%- elif extra_link | trim -%}
+    {{ extra_link }}
+  {%- elif c.name == 'coverage_independent' and c['items'] -%}
+    {# One link per flagged page, to the page drawn with the unread ink boxed -
+       a finding that cannot be seen on the page it is about is a number.
+       Folded: open, twenty-four pages stood in the middle of the summary. #}
+    <details class="check-details">
+      <summary class="small">{{ tr("strony do przejrzenia (%(w)s)", w=c['items']|length) }}</summary>
+      <ul class="small">
+        {% for item in c['items'] %}
+        <li>{% if item.startswith('strona ') %}<a href="{{ nav.url('/strona/' ~ item.split(' ')[1]) }}">{{ item }}</a>{% else %}{{ item }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </details>
+  {%- elif c.name == 'orphan_lines' -%}
+    {# The lines themselves, against the page they were read from - see
+       `/kontrola?kind=orphan`.  Until this existed, "47 z 8419 wierszy bez
+       rozliczenia" was a number with no way at all to see which 47. #}
+    <a class="small check-link" href="{{ nav.url('/roznice', kind='orphan') }}">{{ tr("pokaż wiersze →") }}</a>
+  {%- elif c['items'] -%}
+    <details class="check-details">
+      <summary class="small">{{ tr("szczegóły (%(w)s)", w=c['items']|length) }}</summary>
+      <ul class="small">
+        {# "s. 27: …" names the PDF page the finding was read from; the page view
+           shows that page with the lines we stored for it, which is the only
+           way to check the finding against what is in the database.  Until
+           this, "znak zamiast litery w wyrazie …" was a quotation with no way
+           to find the place it came from. #}
+        {% for item in c['items'] %}
+        {% set page_ref = item.split(':')[0][3:] if item.startswith('s. ') else '' %}
+        <li>{% if page_ref.isdigit() %}<a href="{{ nav.url('/strona/' ~ page_ref) }}">s. {{ page_ref }}</a>{{ item[3 + page_ref|length:] }}{% else %}{{ item }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </details>
+  {%- endif -%}
+  {%- endif -%}
+{% endmacro %}
+
+{% macro wiersz(c) %}
+  {# A soft check is drawn apart from the rest on purpose.  It settles
+     nothing - it is excluded from the version's verdict, from "do
+     przejrzenia" and from every badge those drive - so drawing it with the
+     same ⚠ as a check we computed ourselves would claim an authority it does
+     not have.  Hence its own mark and its own class. #}
+  <div class="check {{ 'na nr' if c.not_run else 'na' if not c.applicable
+                       else ('ok' if c.passed
+                             else ('seen' if c.approved_at
+                                   else ('soft' if c.soft else 'warn'))) }}">
+    <span class="mark" {% if c.soft and not c.passed %}title="{{ tr("Wynik pomocniczy — materiał do namysłu, nie dowód. Nie wpływa na ocenę tej wersji ani na liczbę rzeczy do przejrzenia.") }}"{% endif %}>{{
+      '○' if c.not_run else '–' if not c.applicable
+      else ('✓' if c.passed
+            else ('☑' if c.approved_at else ('◐' if c.soft else '⚠'))) }}</span>
+    <span class="what">
+      {# What this check compared, on hover.  `checks_with_items` has attached
+         `CHECK_HELP` to every row since it was written and no template printed
+         it - so the label was the whole explanation, including for the rows
+         that could not be asked at all. #}
+      {# A file has no glossary page to open, so in an export the label is
+         text with the explanation still on hover. #}
+      {% if eksport(request) %}<span title="{{ c.help or 'Co ta kontrola sprawdza' }}">{{ c.label }}</span>
+      {% else %}<a href="/objasnienia#kontrola-{{ c.name }}"
+         title="{{ c.help or 'Co ta kontrola sprawdza' }}">{{ c.label }}</a>{% endif %}
+    </span>
+    {# A check settled by approving differences (`DIFF_BACKED_CHECKS`) shows
+       its count and not its examples: those are the cards of `/roznice`, one
+       click away, and quoting three of them here repeated the list. #}
+    {% set detail = (c.detail or '').split(', np. ')[0]
+                    if c.name in diff_backed_checks and not c.passed else c.detail %}
+    <span class="detail small">
+      {{ detail }}
+      {# The measured value only where it adds something.  For `coverage` and
+         `identity` it is a ratio - "(1)" beside "brak dopasowań do
+         rozstrzygnięcia" read as "one" - and the sentence already says it in
+         words; for a count it mostly repeated the number the sentence starts
+         with, and a zero beside a check that passed repeated "brak". #}
+      {% set shown_value = check_value(c.value) %}
+      {% set detail_words = ' ' ~ ((detail or '') | replace(',', ' ') | replace(';', ' ') | replace('(', ' ')
+                                                    | replace(')', ' ') | replace(':', ' ')) ~ ' ' %}
+      {% if c.value is not none and c.applicable
+            and c.name not in ('coverage', 'identity')
+            and not (c.passed and c.value == 0)
+            and (' ' ~ shown_value ~ ' ') not in detail_words %}
+        <span class="mono muted" title="{{ tr("Zmierzona wartość, na której opiera się ta kontrola.") }}">({{
+          shown_value }})</span>
+      {% endif %}
+    </span>
+    {% if c.applicable %}{{ drilldown(c, nav) }}{% endif %}
+    {% if c.not_run %}
+      {% if nav.os %}<a class="small check-link" href="{{ nav.url('/stan') }}">{{ tr("uruchom ponownie →") }}</a>{% endif %}
+    {% endif %}
+    {% if c.approved_at %}
+      <span class="check-link small muted">{{ tr("sprawdzone %(w)s", w=c.approved_at[:16] | replace("T", " ")) }}{% if c.approval_note %} — {{ c.approval_note }}{% endif %}</span>
+    {% endif %}
+    {# Not for a check settled by its differences: "oznacz jako sprawdzone"
+       was a second verdict on the same findings, which could say the check
+       was looked into while every one of its differences still waited.  One
+       recorded before this keeps its "cofnij", so it can be taken back. #}
+    {% if tryb_ocen(request) != 'brak' and c.applicable and not c.passed and c.fingerprint
+          and (c.name not in diff_backed_checks or c.approved_at) %}
+    <form class="check-link search" method="post"
+          action="{{ nav.url('/kontrola/kontrola-' ~ ('cofnij' if c.approved_at else 'zbadana')) }}">
+      <input type="hidden" name="fingerprint" value="{{ c.fingerprint }}">
+      <input type="hidden" name="name" value="{{ c.name }}">
+      <input type="hidden" name="back" value="{{ here }}">
+      {% if c.approved_at %}
+        <button class="ghost small" type="submit"
+                title="{{ tr("Kontrola wróci do listy rzeczy do przejrzenia.") }}">{{ tr("cofnij „sprawdzone”") }}</button>
+      {% else %}
+        <input type="text" name="note" aria-label="{{ tr("co ustalono (opcjonalnie)") }}" placeholder="{{ tr("co ustalono (opcjonalnie)") }}" style="flex:1;min-width:8rem">
+        <button class="ghost small" type="submit"
+                title="{{ tr("Kontrola nie przeszła, ale sprawdziłeś przyczynę i uznajesz ją za niegroźną. Oznaczenie zostaje po ponownym wczytaniu, dopóki wynik kontroli się nie zmieni. Można je cofnąć.") }}">{{ tr("oznacz jako sprawdzone") }}</button>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+<div class="checks">
+{# Three groups instead of one list of thirty (Z5 kept: the guardians of the
+   program stay folded into one line under them).
+
+   "Do przejrzenia" is what a person has to answer here.  "Rozstrzygane w
+   różnicach" is the checks that are nothing but a verdict on differences: they
+   pass once those differences are approved on `/roznice`, so they carry a
+   count and the way there, not a verdict of their own.  Everything else -
+   passed, not applicable, already looked into - is folded away: a page of
+   green ticks taught the reader that the list is not worth reading. #}
+{% set ns = namespace(guardians=[], todo=[], by_diffs=[], clean=[]) %}
+{# The visual check is not drawn here: what the picture was read as is the
+   subject of the OCR tab (`/wizualna`), and no other tab mentions it. #}
+{% for c in checks if c.name != 'visual' %}
+  {% if check_kind.get(c.name) == 'program' and not c.not_run %}
+    {% set ns.guardians = ns.guardians + [c] %}
+  {% elif c.name in diff_backed_checks and c.applicable and not c.passed %}
+    {% set ns.by_diffs = ns.by_diffs + [c] %}
+  {% elif c.not_run or (c.applicable and not c.passed and not c.approved_at) %}
+    {% set ns.todo = ns.todo + [c] %}
+  {% else %}
+    {% set ns.clean = ns.clean + [c] %}
+  {% endif %}
+{% endfor %}
+{% if ns.todo %}
+  <h3 class="checks-group">{{ tr("Do przejrzenia (%(w)s)", w=ns.todo | length) }}</h3>
+  {% for c in ns.todo %}{{ wiersz(c) }}{% endfor %}
+{% endif %}
+{% if ns.by_diffs %}
+  <h3 class="checks-group">{{ tr("Rozstrzygane w różnicach (%(w)s)", w=ns.by_diffs | length) }}</h3>
+  <p class="small muted" style="margin:.1rem 0 .3rem">
+{{ tr("Znaleziska tych kontroli to różnice z PDF. Kontrola zalicza się sama, gdy jej różnice zostaną zatwierdzone na karcie „Różnice z PDF”.") }}
+</p>
+  {% for c in ns.by_diffs %}{{ wiersz(c) }}{% endfor %}
+{% endif %}
+{% if not ns.todo and not ns.by_diffs and ns.clean %}
+  <p class="small" style="margin:0 0 .4rem">{{ tr("Wszystkie sprawdzenia bez uwag.") }}</p>
+{% endif %}
+{% if ns.clean %}
+  <details class="checks-clean">
+    <summary class="small">{{ tr("Bez uwag: %(w)s", w=ns.clean | length) }}
+<span class="muted">{{ tr("— zaliczone, niedotyczące tego wydania albo już sprawdzone") }}</span></summary>
+    {% for c in ns.clean %}{{ wiersz(c) }}{% endfor %}
+  </details>
+{% endif %}
+{% if ns.guardians %}
+  {% set failing = ns.guardians | rejectattr('passed') | selectattr('applicable') | list %}
+  <details class="guardians" {% if failing %}open{% endif %}>
+    {% set holding = (ns.guardians | selectattr('passed') | list | length) + (ns.guardians | rejectattr('applicable') | list | length) %}
+    <summary class="small">{{ tr("Spójność programu: %(holding)s z %(w)s", holding=holding, w=ns.guardians | length) }}
+<span class="muted">{{ tr("— kontrole, które pilnują samego programu, a nie odczytu tej ustawy") }}</span>
+    </summary>
+    <p class="small muted" style="margin:.3rem 0">
+{{ tr("Jeśli któraś z nich zawiedzie, zgłoś błąd programu: usterka jest w kodzie, nie w tym akcie.") }}
+</p>
+    {% for c in ns.guardians %}{{ wiersz(c) }}{% endfor %}
+  </details>
+{% endif %}
+</div>

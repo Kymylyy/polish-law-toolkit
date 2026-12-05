@@ -1,0 +1,130 @@
+{# The evidence behind a break in article numbering.
+
+   `article_order` fails when the article numbers stop climbing, and until now
+   it said so with two labels - "Art. 140 → Art. 14zo" - and a `<details>` that
+   repeated them.  Two labels cannot tell a reader which of three things
+   happened: the parser invented an article, it lost one, or (the usual answer
+   in an act that quotes another) it read a quoted article of the *quoted* act
+   correctly and then filed it as an article of this one.
+
+   Each card answers that with the three things the database already held and
+   the page never showed: the PDF lines around the descending header in file
+   order, with the unit each one fed; both articles' source lines beside the
+   text they became; and the file itself, opened at the header.
+
+   `breaks` is `_numbering_evidence`; `nav` the act's navigation; `text` the
+   version being reviewed. #}
+
+{% from "_units.html" import render as render_unit %}
+
+{% macro side(s, nav, caption, opened) %}
+<details class="ctx"{% if opened %} open{% endif %}>
+  <summary class="small">
+    {{ caption }} — <span class="mono">{{ s.unit.label }}</span>
+    {%- if s.header %} <span class="muted">{{ tr("s. %(page)s, wiersz #%(w)s", page=s.header.page, w=s.header.ordinal + 1) }}</span>
+    {%- elif s.pdf %} <span class="muted">s. {{ s.pdf.page }}</span>{% endif %}
+  </summary>
+  <div class="diff-cols" style="margin-top:.6rem">
+    <div>
+      <div class="col-head">{{ tr("PDF — wiersze źródłowe") }}{% if s.source_total %} ({{ s.source_total }}){% endif %}</div>
+      {% if s.source %}
+      <div class="diff-text">{% for row in s.source %}{% if row.gap %}{{ tr("[… pominięto %(w)s …]", w=plural(row.gap, 'wiersz', 'wiersze', 'wierszy')) }}
+{% else %}{{ row.line.text }}
+{% endif %}{% endfor %}</div>
+      {% else %}
+      <div class="diff-text muted">{{ tr("Brak wierszy źródłowych — ta wersja nie została odczytana z pliku PDF.") }}</div>
+      {% endif %}
+    </div>
+    <div>
+      <div class="col-head">{{ tr("w programie — %(citation)s", citation=s.unit.citation) }}</div>
+      {% if s.node %}
+        <div class="diff-unit">{{ render_unit(s.node, nav) }}</div>
+      {% else %}
+        <p class="small muted">{{ tr("Przepis ma %(w)s — za dużo, żeby pokazać go tutaj w całości.", w=plural(s.too_big, 'część', 'części', 'części')) }}
+<a href="{{ nav.url('/unit/' ~ s.unit.path) }}">{{ tr("otwórz go osobno →") }}</a></p>
+      {% endif %}
+    </div>
+  </div>
+  <p class="small muted" style="margin:.6rem 0 0">
+    <a href="{{ nav.url('/unit/' ~ s.unit.path) }}">{{ tr("otwórz przepis →") }}</a>
+    {% if s.pdf %}
+      · <a href="{{ nav.url('/pdf') }}{{ pdf_fragment(s.pdf) }}" target="_blank" rel="noopener">{{ tr("otwórz PDF na s. %(page)s →", page=s.pdf.page) }}</a>
+    {% endif %}
+  </p>
+</details>
+{% endmacro %}
+
+<h2>{{ tr("%(w)s numeracji artykułów", w=plural(breaks|length, 'spadek', 'spadki', 'spadków')) }}
+<a class="small" href="{{ nav.url('/kontrola') }}">{{ tr("pokaż wszystkie sprawdzenia") }}</a></h2>
+<p class="small muted">
+{{ tr("Numery artykułów powinny rosnąć od początku aktu do końca. Tam, gdzie spadają, program rozpoznał artykuł, którego w tym miejscu nie ma — najczęściej dlatego, że artykuł należy do") }} <strong>{{ tr("innej ustawy, cytowanej w przepisie") }}</strong>{{ tr(". Każdy spadek jest pokazany razem z wierszami PDF wokół nagłówka, z treścią obu artykułów w programie i z plikiem otwartym na tej właśnie stronie — to jest komplet, na podstawie którego da się rozstrzygnąć, czy to błąd odczytu, czy wierne oddanie cytatu.") }}
+</p>
+
+{% if not breaks %}
+  <div class="panel"><p class="small" style="margin:0">
+{{ tr("Numeracja artykułów tej wersji rośnie bez spadków.") }}</p></div>
+{% endif %}
+
+{% for b in breaks %}
+<div class="panel diff-card">
+  <div class="diff-head small">
+    <span class="badge warn">{{ tr("spadek numeracji") }}</span>
+    <span class="mono">{{ b.label }}</span>
+    {% if b.next.pdf %}<span class="muted">s. {{ b.next.pdf.page }}</span>{% endif %}
+    <span style="flex:1"></span>
+    <a href="{{ nav.url('/unit/' ~ b.next.unit.path) }}">{{ tr("otwórz przepis →") }}</a>
+  </div>
+
+  {% if b.window %}
+  <div class="col-head">{{ tr("PDF — wiersze wokół nagłówka, w kolejności pliku") }}</div>
+  <p class="small muted" style="margin:.2rem 0 .5rem">
+{{ tr("Przy każdym wierszu: przepis, do którego trafił, i jak go odczytano. Wiersz z nagłówkiem jest wyróżniony.") }}
+</p>
+  <table class="small line-window">
+    <thead><tr><th>#</th><th>s.</th><th>{{ tr("odczytany jako") }}</th><th>{{ tr("trafił do") }}</th><th>{{ tr("treść") }}</th></tr></thead>
+    <tbody>
+      {% for w in b.window %}
+      <tr{% if w.here %} class="here"{% endif %}>
+        <td class="mono muted">{{ w.ordinal + 1 }}</td>
+        <td class="mono muted">{{ w.page }}</td>
+        {# In words, from the editor's table: `heading`, `running_head` and the
+           rest are the program's enum, not something a reader can check. #}
+        <td class="muted">{{ role_labels.get(w.role, w.role) if role_labels is defined else w.role }}</td>
+        <td class="mono">{% if w.unit %}<a href="{{ nav.url('/unit/' ~ w.unit.path) }}">{{ w.unit.citation }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{{ w.text }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {{ side(b.prev, nav, 'Artykuł poprzedzający', false) }}
+  {{ side(b.next, nav, 'Artykuł, na którym numeracja spada', true) }}
+
+  {% if b.next.pdf %}
+  <details class="ctx pdf-box">
+    <summary class="small">{{ tr("Oryginalny PDF — s. %(page)s", page=b.next.pdf.page) }}</summary>
+    <p class="small muted" style="margin:.5rem 0">
+{{ tr("Plik zapisany przy imporcie,") }} <span class="mono">{{ tr("sha256 %(w)s…", w=text.sha256[:16]) }}</span>
+{{ tr("— dokładnie ten, z którego odczytano tekst.") }}
+{% set phrase = search_phrase(b.next.pdf.source_text) %}
+      {% if phrase %}{{ tr("Szukaj w podglądzie:") }} <span class="mono">{{ phrase }}</span>{% endif %}
+      · <a href="{{ nav.url('/pdf') }}{{ pdf_fragment(b.next.pdf) }}" target="_blank" rel="noopener">{{ tr("otwórz w nowej karcie") }}</a>
+    </p>
+    {# No PDFs travel with an offline export - see `_zrodlo.html`.  A frame
+       reaching over the network would be an empty grey box for a reviewer
+       working offline, and the link above already says where the file is. #}
+    {% if tryb_ocen(request) != 'offline' %}
+    <iframe class="pdf-frame" loading="lazy"
+            src="{{ nav.url('/pdf') }}{{ pdf_fragment(b.next.pdf) }}"
+            title="Oryginalny PDF, strona {{ b.next.pdf.page }}"></iframe>
+    {% else %}
+    <p class="small" style="margin:.5rem 0 0">
+{{ tr("Eksport nie nosi plików PDF — odnośnik wyżej prowadzi do") }}
+<span class="mono">{{ text.file_name }}</span> {{ tr("w ELI.") }}
+</p>
+    {% endif %}
+  </details>
+  {% endif %}
+</div>
+{% endfor %}

@@ -1,0 +1,29 @@
+{# Kontrola wizualna (BETA) jednej wersji: stan i przycisk.
+
+   Jeden formularz na /stan (przy wierszu wersji) i na stronie tekstu - ten sam
+   `POST /wizualna` z polem `tekst`, więc zadanie obejmuje tylko tę wersję.
+   `wz` to wiersz z `Database.visual_summary` razem ze `state`; `wizualna` to
+   cały kontekst z `cards.stan.visual_panel`. #}
+{% from "_praca.html" import praca %}
+{#- `zwarty`: przycisk bez wyboru - sam tusz, wszystkie strony; OCR i zakres daje strona tekstu. -#}
+{% macro formularz(nav, wz, wizualna, request, zwarty=false) %}
+{% set w_toku = nav.job_for('wizualna') %}
+{% if w_toku %}
+  {{ praca(w_toku) }}
+{% elif not eksport(request) %}
+<form method="post" action="{{ nav.url('/wizualna') }}" class="row-actions" style="display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+  <input type="hidden" name="tekst" value="{{ wz.text_id }}">
+  {% if zwarty %}
+  <input type="hidden" name="ocr" value="0">
+  {% else %}
+  <select name="ocr" class="small" title="{{ tr("Tusz to kilka sekund, OCR ok. 1,5 s na stronę.") }}">
+    <option value="1"{% if wizualna.ocr_available %} selected{% else %} disabled{% endif %}>{{ tr("tusz + OCR") }}{% if not wizualna.ocr_available %} {{ tr("(brak Tesseracta)") }}{% endif %}</option>
+    <option value="0"{% if not wizualna.ocr_available %} selected{% endif %}>{{ tr("tylko tusz") }}</option>
+  </select>
+  <input type="text" name="strony" size="8" class="small" aria-label="{{ tr("wszystkie strony") }}" placeholder="{{ tr("wszystkie strony") }}"
+         pattern="[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*" title="{{ tr("np. 3, 2-5 albo 2-5,9") }}">
+  {% endif %}
+  <button class="ghost small" type="submit"{% if zwarty %} title="{{ tr("Sam tusz, wszystkie strony tej wersji. OCR i zakres stron — na stronie tekstu.") }}"{% endif %}>{{ 'Wygeneruj' if wz.state == 'brak' else 'Przelicz' }}{{ '' if zwarty else ' dla tej wersji' }}</button>
+</form>
+{% endif %}
+{% endmacro %}

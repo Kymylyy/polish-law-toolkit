@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% from "_zrodlo.html" import zrodlo %}
+{% set base = nav.base %}
+
+{# The record, not an entry point.  What was corrected, what the parser had
+   read, which finding it was an answer to, and how that fragment has been read
+   at every parse since.  Withdrawn and superseded rows are here too: a
+   correction somebody took back is part of what happened to this act. #}
+
+{% block title %}{{ tr("Poprawki użytkownika — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+
+{% block content %}
+<h1>{{ tr("Poprawki użytkownika") }}</h1>
+{% import "_rodzaj.html" as rodzaje_ %}{{ rodzaje_.rodzaj('urzedowy') }}
+
+<p class="stat-row">
+{{ tr("%(display_address)s · %(w)s w mocy", display_address=act.display_address, w=plural(summary.total, 'poprawka', 'poprawki', 'poprawek')) }}
+{%- if summary.unapplied %} · <span class="err">{{ tr("%(w)s na przebudowę tekstu", w=plural(summary.unapplied, 'czeka', 'czekają', 'czeka')) }}</span>{% endif %}
+  {%- if summary.lapsed %} · <span class="err">{{ tr("%(w)s pasować do pliku", w=plural(summary.lapsed, 'przestała', 'przestały', 'przestało')) }}</span>{% endif %}
+</p>
+
+<p class="small muted">
+{{ tr("Poprawka mówi, jak program ma odczytać fragment pliku PDF, i jest nanoszona przy każdym czytaniu pliku, więc przeżywa ponowny import. Przy każdej poprawce widać, jak program odczytał to miejsce przed poprawką i jak odczytuje je dziś. Nową poprawkę zaczyna się w") }} <a href="{{ nav.url('/poprawka') }}">{{ tr("edytorze odczytu") }}</a>.
+</p>
+
+{# What each state means, said once where the filters are rather than left
+   for the reader to infer from a badge. #}
+{% if all_rows %}
+<p class="filters small">
+  <a href="{{ nav.url('/poprawki') }}" class="{{ 'active' if not stan }}">{{ tr("wszystkie (%(w)s)", w=all_rows|length) }}</a>
+  {% for key, label in states.items() if counts[key] %}
+  · <a href="{{ nav.url('/poprawki', stan=key) }}" class="{{ 'active' if stan == key }}">{{ label }} ({{ counts[key] }})</a>
+  {% endfor %}
+</p>
+<details class="help">
+  <summary>{{ tr("Co znaczą stany poprawki") }}</summary>
+  <ul>
+    <li><strong>{{ tr("czeka na przebudowę") }}</strong> {{ tr("— zapisana, ale tekst w programie jest jeszcze stary; w edytorze uruchom „Przebuduj tekst z poprawkami”.") }}</li>
+    <li><strong>{{ tr("działa") }}</strong> {{ tr("— naniesiona na tekst i stosowana przy każdym czytaniu pliku.") }}</li>
+    <li><strong>{{ tr("przestała pasować") }}</strong> {{ tr("— przy ostatnim czytaniu nie znalazła swojego miejsca w pliku (np. plik się zmienił); powód stoi przy poprawce.") }}</li>
+    <li><strong>{{ tr("już niepotrzebna") }}</strong> {{ tr("— program czyta już to miejsce tak samo jak poprawka; można ją cofnąć.") }}</li>
+    <li><strong>{{ tr("cofnięta") }}</strong> {{ tr("— nie obowiązuje, ale zapis, że ją wprowadzono, zostaje.") }}</li>
+  </ul>
+</details>
+{% endif %}
+
+{% if not all_rows %}
+<div class="panel">
+  <p>{{ tr("Nikt jeszcze niczego nie poprawiał w tym akcie.") }}</p>
+  <p class="small muted">
+{{ tr("Poprawkę zaczyna się od miejsca, w którym widać błąd: z karty różnicy na") }}
+<a href="{{ nav.url('/kontrola') }}">{{ tr("Kontroli") }}</a>{{ tr(", z listy") }}
+<a href="{{ nav.url('/roznice', kind='orphan') }}">{{ tr("wierszy nieprzypisanych") }}</a>{{ tr(", wprost przy przepisie w") }} <a href="{{ nav.url('') }}">{{ tr("widoku czytania") }}</a>{{ tr(", albo w") }} <a href="{{ nav.url('/poprawka') }}">{{ tr("edytorze odczytu") }}</a>{{ tr(", wyszukując przepis lub słowa z wiersza PDF.") }}
+</p>
+</div>
+{% elif not rows %}
+<p class="small muted">{{ tr("Żadna poprawka nie jest w tym stanie.") }}</p>
+{% endif %}
+
+{% for row in rows %}
+{% set fix = read_row(row) %}
+{% set log = readings.get(row['id']) or [] %}
+{% set latest = log[-1] if log else none %}
+<div class="panel diff-card">
+  <div class="diff-head">
+    <span class="mono">{{ row['citation'] or '—' }}</span>
+    <span class="badge">{{ kind_labels.get(row['kind'], row['kind']) }}</span>
+    {% set edition = texts.get(row['scope_key']) %}
+    <span class="small muted">
+      {# The key itself ("U|D19920086Lj.pdf", "DU/2010/1") is how the row finds
+         its edition, not something to read. #}
+      {% if edition %}{{ edition['valid_from'] or edition['text_type_label'] or row['scope_key'] }}
+      {%- elif row['scope'] in scope_labels %}{{ scope_labels[row['scope']] }} {{ row['scope_key'] | adres }}
+      {%- else %}{{ tr("wydanie, którego już nie ma (%(w)s)", w=(row['scope_key'] or '').split('|')[-1]) }}{% endif %}
+    </span>
+    {%- set st = state_of[row['id']] %}
+    {%- if 'cofnieta' in st %}<span class="badge">{{ tr("cofnięta") }}</span>
+    {%- elif 'przestala' in st %}<span class="badge warn" title="{{ tr("przy ostatnim czytaniu pliku nie znalazła swojego miejsca") }}">{{ tr("przestała pasować") }}</span>
+    {%- elif 'czeka' in st %}<span class="badge warn" title="{{ tr("zapisana, ale tekst w programie jest jeszcze stary — przebuduj tekst w edytorze") }}">{{ tr("czeka na przebudowę") }}</span>
+    {%- else %}<span class="badge ok" title="{{ tr("naniesiona na tekst i stosowana przy każdym czytaniu pliku") }}">{{ tr("działa") }}</span>{% endif %}
+    {%- if 'niepotrzebna' in st %}
+    <span class="badge ok" title="{{ tr("Program czyta już to miejsce tak samo — poprawka niczego nie zmienia i można ją cofnąć") }}">{{ tr("już niepotrzebna") }}</span>
+    {%- endif %}
+  </div>
+
+  <p>{{ describe(fix) }}</p>
+  {% if row['lapsed'] %}<p class="small err">{{ row['lapsed'] }}</p>{% endif %}
+  {% set proposal = proposals.get(row['id']) %}
+  {% if proposal %}
+  <form method="post" action="{{ nav.url('/poprawki/przenies') }}" class="small" style="margin:.3rem 0">
+    <strong>{{ tr("Propozycja nowego miejsca") }}</strong> {{ tr("(zgodność %(w)s%%): s. %(page)s, wiersz %(w2)s —", w='%.0f'|format(proposal.ratio * 100), page=proposal.page, w2=proposal.ordinal + 1) }} <span class="mono">{{ proposal.text[:100] }}</span>
+    <input type="hidden" name="poprawka" value="{{ row['id'] }}">
+    <input type="hidden" name="wiersz" value="{{ proposal.ordinal }}">
+    <button type="submit">{{ tr("Przenieś poprawkę tutaj") }}</button>
+  </form>
+  {% endif %}
+  {% if row['note'] %}<p class="small">{{ row['note'] }}</p>{% endif %}
+
+  {# The page of the file the correction stands on, found from its anchor in
+     today's lines.  One that no longer matches gets the reason instead: a
+     frame opened on a guessed page would look like evidence. #}
+  {% set sight = sights.get(row['id']) %}
+  {% if sight and sight.line %}
+    {% set line = sight.line %}
+    {% set frag = pdf_fragment({'page': line['page'], 'line_x0': line['bbox_x0'],
+                                'line_y1': line['bbox_y1'], 'source_text': line['text']}) %}
+    {% set uwaga = '' if line['bbox_y1'] is not none
+                   else '(PDF otworzy się na stronie, bez wskazania wiersza)' %}
+    {{ zrodlo(sight.text, line['page'] or 1, nav.url('/pdf', **sight.params) ~ frag,
+              search_phrase(line['text']), uwaga, tryb_ocen(request) == 'offline') }}
+  {% elif sight %}
+  <p class="small err">{{ tr("Nie pokazuję strony PDF, bo poprawka nie ma już swojego wiersza w pliku: %(why)s.", why=sight.why) }}</p>
+  {% endif %}
+
+  <div class="diff-cols">
+    <div>
+      <div class="col-head">{{ tr("program odczytał wtedy") }}</div>
+      {% set was = row['parser_read']|fromjson %}
+      <table class="small wrap">
+        <tbody>
+          <tr><td class="mono muted">{{ tr("treść") }}</td><td>{{ was.get('text') or '—' }}</td></tr>
+          <tr><td class="mono muted">{{ tr("zaczyna") }}</td><td>{{ was.get('opens') or '—' }}</td></tr>
+          <tr><td class="mono muted">{{ tr("należy do") }}</td><td>{{ was.get('goes_to') or '—' }}</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted">{{ tr("wersja programu %(w)s · %(w2)s", w=wersja_skryptu(row['parser_version'], etapy.tekst.version), w2=row['made_at'][:16] | replace("T", " ")) }}</p>
+    </div>
+    <div>
+      <div class="col-head">{{ tr("poprawka mówi") }}</div>
+      <div class="diff-text ins">{% if row['kind'] == 'line_opens' %}{{ ('zaczyna ' ~ row['value']) if row['value'] else 'nie zaczyna żadnego przepisu' }}
+        {%- elif row['kind'] == 'line_goes_to' %}{{ tr("należy do %(w)s", w=row['value']) }}
+{%- elif row['kind'] == 'line_interlude' %}{{ tr("wrzutka w wyliczeniu %(w)s", w=row['value']) }}
+{%- else %}{{ row['value'] or '—' }}{% endif %}</div>
+      {% if row['because_said'] %}
+      <p class="small muted">
+        {# "Powód:" rather than "w odpowiedzi na …": the labels are nominative,
+           and "w odpowiedzi na widok czytania" did not mean anything. #}
+        powód: {{ because_labels.get(row['because_kind'], row['because_kind'] or 'zgłoszenie') }} —
+        „{{ row['because_said'] }}”
+      </p>
+      {% elif row['because_kind'] %}
+      <p class="small muted">{{ tr("źródło zgłoszenia: %(w)s", w=because_labels.get(row['because_kind'], row['because_kind'])) }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {# The history this page exists for.  One row per parse, so the question
+     "how has this fragment been read over time" is answered by the record
+     rather than by anybody's memory. #}
+  <details class="ctx">
+    <summary>{{ tr("Historia tego fragmentu (%(w)s)", w=plural(log|length, 'odczyt', 'odczyty', 'odczytów')) }}</summary>
+    {% if log %}
+    <table class="small wrap">
+      <thead><tr><th>{{ tr("kiedy") }}</th><th>{{ tr("wersja programu") }}</th><th>{{ tr("wynik") }}</th><th>{{ tr("odczytano") }}</th></tr></thead>
+      <tbody>
+        {% for r in log %}
+        {% set read = r['parser_read']|fromjson if r['parser_read'] else {} %}
+        <tr>
+          <td class="mono muted">{{ r['at'][:16] | replace("T", " ") }}</td>
+          <td class="muted">{{ wersja_skryptu(r['parser_version'], etapy.tekst.version) }}</td>
+          <td>{% if r['outcome'] == 'applied' %}<span class="ok-mark">{{ tr("naniesiona") }}</span>
+              {%- else %}<span class="err">{{ tr("nie dało się — %(w)s", w=r['why']) }}</span>{% endif %}</td>
+          <td>
+            {%- if read.get('goes_to') %}<span class="mono">{{ read.get('goes_to') }}</span>{% endif %}
+            {%- if read.get('opens') %} <span class="mono">{{ tr("zaczyna %(w)s", w=read.get('opens')) }}</span>{% endif %}
+            {%- if read.get('text') %}<br>{{ read.get('text') }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="small muted">
+{{ tr("Ten plik nie był jeszcze czytany od czasu zapisania tej poprawki — pierwszy odczyt pojawi się tu po „Przebuduj tekst z poprawkami”.") }}
+</p>
+    {% endif %}
+  </details>
+
+  <div class="row-actions">
+    {% if tryb_ocen(request) == 'serwer' %}
+    {% if opens.get(row['id']) %}<a class="small" href="{{ nav.base ~ opens[row['id']] }}">{{ ('otwórz: ' ~ scope_labels[row['scope']] ~ ' →') if row['scope'] in scope_labels else 'otwórz w edytorze →' }}</a>{% endif %}
+    {% if not row['withdrawn_at'] %}
+    <form method="post" action="{{ nav.url('/poprawka/cofnij') }}">
+      <input type="hidden" name="poprawka" value="{{ row['id'] }}">
+      <input type="hidden" name="back" value="{{ nav.url('/poprawki') }}">
+      <button type="submit" class="ghost small"
+              title="{{ tr("Poprawka przestaje obowiązywać; zapis, że ją wprowadzono, zostaje") }}">{{ tr("cofnij") }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

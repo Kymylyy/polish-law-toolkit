@@ -1,0 +1,2 @@
+{# Beside the ZIP in a row of the list of acts (`lista_akt_pliki`): the act as one Markdown file. #}
+{% if module_on("api") %}<a href="/api/eksport/{{ r.publisher }}/{{ r.year }}/{{ r.position }}/tekst?download=true" title="{{ tr("Cały akt jako jeden plik Markdown (.md).") }}">{{ tr("⬇ .md") }}</a>{% endif %}

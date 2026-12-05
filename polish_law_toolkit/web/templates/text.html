@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% import "_units.html" as units %}
+{% import "_wizualna.html" as wizualna_ %}
+{% set base = nav.base %}
+{% block title %}{{ act.display_address }} — {{ act.title[:60] }}{% endblock %}
+{% block content %}
+
+{# Which text is on screen comes first, above the title: a reader who has just
+   come from the list must not have to read the page to learn what it is. #}
+{% include "_version_bar.html" %}
+
+<h1>{{ act.title }}</h1>
+<p class="stat-row">
+  <span class="mono" title="{{ act.eli }}">{{ act.display_address or (act.eli | adres) }}</span>
+  {# The source's own words, said to be its: the API's status beside
+     "tekst ujednolicony" read as two names for one thing. #}
+  {% if act.status %}<span title="{{ tr("Status aktu w ELI (tak, jak podaje źródło).") }}">{{ tr("status w ELI: %(status)s", status=act.status) }}</span>{% endif %}
+  <span>{{ text.text_type_label }}{% if text.page_count %}, {{ text.page_count }} s.{% endif %}</span>
+  <span>{{ plural(unit_total, "jednostka redakcyjna", "jednostki redakcyjne", "jednostek redakcyjnych") }}</span>
+  {# Where the area keeps one count of what waits for a person (the number on
+     its "Kontrola" tab), that is the number here too: the provisions marked
+     ⚠ are a different unit of the same pile, and a page that says 33 under a
+     tab that says 18 reads as a program that cannot count. #}
+  {% if nav.attention_total is not none %}
+    {% if nav.attention_total %}
+    <span><a class="badge warn" href="{{ nav.url('/kontrola') }}">
+{{ tr("⚠ %(attention_total)s do przejrzenia", attention_total=nav.attention_total) }}</a>
+      {#- Which parts make it up, so it does not read as a second count beside
+          the "wymaga uwagi" of the differences under it. #}
+      {%- if nav.attention_parts | length > 1 %} <span class="small muted">({% for n, one, few, many in nav.attention_parts %}{{ plural(n, one, few, many) }}{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}</span>
+    {% endif %}
+  {% elif attention %}
+    <span><a class="badge warn" href="{{ nav.url('/roznice', karta='uwaga') }}">
+{{ tr("⚠ %(w)s do przeglądu", w=plural(attention|length, "przepis", "przepisy", "przepisów")) }}</a></span>
+  {% endif %}
+</p>
+
+{# The two numbers of the cards on /roznice, under the cards' own names - so
+   following the link lands on the same two numbers. #}
+{% if workload.uwaga or workload.wyjasnione %}
+<p class="stat-row small">
+  <span>{{ tr("Różnice z PDF: wymaga uwagi") }} <strong>{{ workload.uwaga }}</strong>{{ tr(", wyjaśnione przez program") }} <strong>{{ workload.wyjasnione }}</strong>.
+    <a href="{{ nav.url('/roznice') }}">{{ tr("Pokaż różnice →") }}</a>
+    · <a href="{{ nav.url('/pominiete') }}">{{ tr("tekst pominięty przy odczycie →") }}</a></span>
+</p>
+{% endif %}
+
+{% for fragment in fragments('text_notices') %}{% include fragment %}{% endfor %}
+
+{% set wz = wizualna.rows | selectattr('text_id', 'equalto', text.id) | first %}
+{% if wz and not eksport(request) %}
+{# Only for a text that has a PDF of its own: `visual_summary` leaves out one
+   without, so it gets no strip rather than a button that could do nothing. #}
+<div class="small" style="margin:.4rem 0 .8rem">
+  <strong>{{ tr("OCR") }}</strong>:
+  {% if wz.state == 'brak' %}<span class="muted">{{ tr("nie wykonano dla tej wersji") }}</span>
+  {%- elif wz.state == 'aktualna' %}<span class="ok-mark">{{ tr("aktualna") }}</span>{{ tr(", wersja kontroli %(w)s", w=wersja_skryptu(wz.versions[0], wizualna.current)) }}
+{%- elif wz.state == 'starsza' %}<span class="uwaga">{{ tr("wykonana starszą wersją kontroli") }}</span> {{ wersja_skryptu(wz.versions[0], wizualna.current) }}
+  {%- else %}<span class="uwaga">{{ tr("strony z różnych wersji kontroli") }}</span>{% endif %}
+  · {{ wizualna_.formularz(nav, wz, wizualna, request) }}
+  <a href="{{ nav.url('/wizualna') }}">{{ tr("cały akt →") }}</a>
+</div>
+{% endif %}
+
+<div class="grid">
+  <aside class="sticky">
+    {% if not eksport(request) %}
+    <div class="panel">
+      <form class="search" method="get" action="/search">
+        <input type="search" name="q" aria-label="{{ tr("Szukaj w tym akcie…") }}" placeholder="{{ tr("Szukaj w tym akcie…") }}" style="min-width:0;flex:1">
+        <input type="hidden" name="act" value="{{ act.eli }}">
+        <button type="submit">{{ tr("Szukaj") }}</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if outline %}
+    <div class="panel" style="margin-top:1rem">
+      <h2 style="margin-top:0">{{ tr("Spis treści") }}</h2>
+      {# Anchors within this page, not links away from it - the whole act is here. #}
+      <ul class="toc">
+        {% for node in outline recursive %}
+          <li>
+            <a href="#{{ node['path'] }}">{{ node['label'] }}</a>
+            {% if node['heading'] %}<span class="muted"> — {{ node['heading'] }}</span>{% endif %}
+            {% if node.children %}<ul>{{ loop(node.children) }}</ul>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="panel act-text">
+    {% if pending_count and not eksport(request) %}
+    <p class="small muted">
+      {% if show_pending %}{{ tr("Widać %(w)s.", w=plural(pending_count, "brzmienie oczekujące lub wygasłe", "brzmienia oczekujące lub wygasłe", "brzmień oczekujących lub wygasłych")) }}
+<a href="{{ nav.url('', pokaz='ukryj') }}">{{ tr("ukryj") }}</a>
+      {% else %}{{ tr("Ukryto %(w)s.", w=plural(pending_count, "brzmienie, które jeszcze nie weszło w życie lub zostało zastąpione", "brzmienia, które jeszcze nie weszły w życie lub zostały zastąpione", "brzmień, które jeszcze nie weszły w życie lub zostały zastąpione")) }}
+<a href="{{ nav.url('', pokaz='zmiany') }}">{{ tr("pokaż zmiany oczekujące") }}</a>
+      {% endif %}
+    </p>
+    {% endif %}
+    {# A text with no file of its own has nothing read wrongly from one, and
+       no source lines to move anything between, so there is nothing there for
+       the editor to work on. #}
+    {% for node in body %}{{ units.render(node, nav, 0, attention, marks | default({}),
+                                          edit=tryb_ocen(request) == 'serwer'
+                                          and ma_plik(text)
+                                          and not (nav.area == 'u' and nav.u.archival),
+                                          wording=wording, show_pending=show_pending, unit_notes=unit_notes,
+                                          inline=inline, carriers=carriers) }}{% endfor %}
+
+    {% if annexes %}
+      <h2 id="zalaczniki">{{ tr("Załączniki (%(w)s)", w=annexes|length) }}</h2>
+      <p class="small muted">
+{{ tr("Załączniki to najczęściej tabele; zachowano ich oryginalny podział na wiersze, bez rozkładania na jednostki redakcyjne.") }}
+</p>
+      {% for annex in annexes %}
+        <details class="annex-box" id="{{ annex['path'] }}">
+          <summary>{{ annex['label'] }}{% if annex['heading'] %} {{ annex['heading'] }}{% endif %}</summary>
+          <div class="annex-body">{{ annex['text'] }}</div>
+        </details>
+      {% endfor %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

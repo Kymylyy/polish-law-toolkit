@@ -1,0 +1,48 @@
+{# The act's own navigation, rendered by the layout so that every act page
+   offers the same destinations.
+
+   The tabs (`nav.tabs`) plus, only while the reader is somewhere in the
+   review queues, a second row (`nav.review_tabs`) for the queues themselves,
+   grouped by kind - so every queue stays one click away even though
+   `/przeglad` ("Do przejrzenia") is the tab that actually appears in the
+   top row.
+
+   Every href here comes from `Nav`, which carries the date being read - so
+   moving between views keeps you at the same moment in the act's life. #}
+<div class="actbar">
+  <div class="bar">
+    <span class="who">
+      <a href="{{ nav.url() }}" class="addr">{{ nav.act.display_address }}</a>
+      <span class="title muted">{{ nav.act.title[:70] }}{% if nav.act.title|length > 70 %}…{% endif %}</span>
+    </span>
+    <nav class="tabs">
+      {% for tab in nav.tabs %}
+        {% if tab.disabled %}
+          {# Shown, not hidden: a missing tab reads as a missing feature, while
+             this one says what would fill it. #}
+          <span class="off" title="{{ tab.why }}">{{ tab.label }}</span>
+        {% else %}
+        <a href="{{ tab.href }}" class="{{ 'on' if tab.active }}"
+           {% if tab.title %}title="{{ tab.title }}"{% endif %}
+           {% if tab.active %}aria-current="page"{% endif %}>{{ tab.label
+          }}{% if tab.badge %}<span class="badge {{ 'warn' if tab.warn }}">{{ tab.badge }}</span>{% endif %}</a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    {# The one way across: the other area's page for this same act. #}
+    {% if nav.switch %}<a class="obszar-przejscie" href="{{ nav.switch[1] }}">{{ nav.switch[0] }}</a>{% endif %}
+  </div>
+  {% if nav.review_tabs %}
+  <div class="bar sub">
+    <span class="who muted small">{{ 'Kontrola:' if nav.area == 'u' else 'Do przejrzenia:' }}</span>
+    <nav class="tabs">
+      {% for tab in nav.review_tabs %}
+        <a href="{{ tab.href }}" class="{{ 'on' if tab.active }}"
+           {% if tab.title %}title="{{ tab.title }}"{% endif %}
+           {% if tab.active %}aria-current="page"{% endif %}>{{ tab.label
+          }}{% if tab.badge %}<span class="badge {{ 'warn' if tab.warn }}">{{ tab.badge }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% endif %}
+</div>

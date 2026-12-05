@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Do przejrzenia — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Do przejrzenia") }}</h1>
+<p class="small muted">
+{{ tr("Co w tym akcie czeka na sprawdzenie przez człowieka.") }}
+<details class="help" style="display:inline"><summary>{{ tr("jak czytać liczby") }}</summary>
+    <p>
+{{ tr("Liczby opisane „w tej wersji” dotyczą wybranej daty, „w całym akcie” — wszystkich wersji.") }}
+</p>
+  </details>
+</p>
+
+<div class="stan">
+
+  <div class="stan-group" id="przeglad-urzedowy">
+    <h2>{{ rodzaje_.rodzaj('urzedowy', 'Teksty urzędowe') }}</h2>
+
+    <div class="stan-item">
+      <h3>{{ tr("Kontrola importu") }}
+{% if counts.akt_kontrola %}<span class="badge warn">{{ counts.akt_kontrola }}</span>
+        {% elif diffs_total %}<span class="badge ok">✓</span>{% endif %}
+      </h3>
+      {% if diffs_total or counts.akt_kontrola %}
+      <p class="small">
+{{ tr("w tej wersji:") }} <strong>{{ diffs_total - counts.kontrola }}</strong> {{ tr("z %(diffs_total)s zatwierdzonych · w całym akcie:", diffs_total=diffs_total) }} <strong>{{ counts.akt_kontrola }}</strong> {{ tr("do przeglądu") }}
+</p>
+      <p class="small"><a href="{{ nav.url('/roznice', karta='uwaga') }}"><strong>{{ tr("przejrzyj tę wersję →") }}</strong></a></p>
+      {% else %}
+      {# The program knows which of "nothing found" and "never looked" it is -
+         the table below says "nie sprawdzono" for the second - so the card says
+         the one that is true instead of offering both. #}
+      {% set here = versions | selectattr('id', 'equalto', view.text.id) | first %}
+      <p class="small muted">
+        {% if here and not here.checks_total %}{{ tr("Tej wersji jeszcze nie sprawdzono.") }}
+{% elif not ma_plik(view.text) %}{{ tr("Ten tekst nie ma własnego pliku PDF, więc nie ma z czym porównać jego treści.") }}
+{% else %}{{ tr("Nie zapisano żadnych różnic między tekstem tej wersji a jej PDF-em.") }}{% endif %}
+      </p>
+      <p class="small"><a href="{{ nav.url('/kontrola') }}">{{ tr("zobacz →") }}</a></p>
+      {% endif %}
+      <details class="help"><summary>{{ tr("co to jest") }}</summary>
+        <p>{{ tr("Czy tekst w programie zgadza się z treścią pliku PDF, z którego akt wczytano. Osobno dla każdej wersji.") }}</p>
+      </details>
+    </div>
+
+    {% for fragment in fragments('review_cards') %}{% include fragment %}{% endfor %}
+
+    <div class="stan-item">
+      <h3>{{ tr("Poprawki") }}
+{% if counts.poprawki %}<span class="badge warn">{{ counts.poprawki }}</span>
+        {% endif %}
+      </h3>
+      <p class="small">
+        {% if counts.poprawki %}
+          <strong>{{ plural(counts.poprawki, 'poprawka wymaga', 'poprawki wymagają', 'poprawek wymaga') }}</strong>
+{{ tr("uwagi (niezastosowane jeszcze w tekście albo niepasujące już do pliku).") }}
+{% else %}
+{{ tr("Brak poprawek czekających na naniesienie.") }}
+{% endif %}
+      </p>
+      <p class="small"><a href="{{ nav.url('/poprawki') }}"><strong>{{ tr("zobacz →") }}</strong></a></p>
+      <details class="help"><summary>{{ tr("co to jest") }}</summary>
+        <p>{{ tr("Miejsca, w których ktoś ręcznie poprawił wczytany tekst. Poprawki zostają przy ponownym wczytaniu pliku. Dotyczy całego aktu.") }}</p>
+      </details>
+    </div>
+  </div>
+
+  {% for fragment in fragments('review_groups') %}{% include fragment %}{% endfor %}
+</div>
+
+{% for fragment in fragments('review_by_version') %}{% include fragment %}{% endfor %}
+
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Pliki — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_ustawienia_zakladki.html" %}
+<h1>{{ tr("Pobrane pliki") }}</h1>
+<p class="lead">{{ tr("Program zapisuje pobrane PDF-y i strony źródłowe, żeby czytać je bez internetu. Tu wybierasz, gdzie je trzymać: na dysku albo w bazie.") }}</p>
+
+{% if zapisano %}<p class="panel small">{{ zapisano }}</p>{% endif %}
+{% if blad %}<p class="panel small" role="alert">{{ blad }}</p>{% endif %}
+{% if not editable %}
+  <p class="panel small">{{ tr("Zmienia to tylko administrator, więc strona jest do odczytu.") }}</p>
+{% endif %}
+
+<form method="post" action="/ustawienia/pliki" class="panel">
+  <p><strong>{{ tr("Gdzie zapisywać nowe pliki") }}</strong></p>
+  <p>
+    <label><input type="radio" name="files_in_postgres" value="0"
+                  {% if not settings.files_in_postgres|int %}checked{% endif %} {% if not editable %}disabled{% endif %}>
+{{ tr("Na dysku") }} <span class="muted small">{{ tr("(prostsze, pliki leżą obok programu)") }}</span></label><br>
+    <label><input type="radio" name="files_in_postgres" value="1"
+                  {% if settings.files_in_postgres|int %}checked{% endif %} {% if not editable %}disabled{% endif %}>
+{{ tr("W bazie") }} <span class="muted small">{{ tr("(idą razem z kopią zapasową i nie zajmują miejsca obok bazy)") }}</span></label>
+  </p>
+  <p class="muted small">{{ tr("Zmiana działa od następnego zapisu. Pliki, które już leżą, nie znikają i nadal się czytają.") }}</p>
+  {% if editable %}<p><button type="submit">{{ tr("Zapisz") }}</button></p>{% endif %}
+</form>
+
+<h2>{{ tr("Ile plików gdzie leży") }}</h2>
+{% if counts %}
+<table>
+  <thead><tr><th>{{ tr("Miejsce") }}</th><th>{{ tr("Pliki") }}</th><th>{{ tr("Rozmiar") }}</th></tr></thead>
+  <tbody>
+    <tr><td>{{ tr("Dysk") }}</td><td>{{ counts.disk_files }}</td><td>{{ tr("%(w)s MB", w='%.1f'|format(counts.disk_bytes / 1048576)) }}</td></tr>
+    <tr><td>{{ tr("Baza") }}</td><td>{{ counts.postgres_files }}</td><td>{{ tr("%(w)s MB", w='%.1f'|format(counts.postgres_bytes / 1048576)) }}</td></tr>
+  </tbody>
+</table>
+<details class="small muted">
+  <summary>{{ tr("Jak przenieść istniejące pliki") }}</summary>
+  <p>{{ tr("Przenoszenie trwa tyle, ile jest plików, więc robi je polecenie, nie przycisk:") }}
+<code>python -m polish_law_toolkit pliki przenies --do-postgresa</code> {{ tr("(albo") }} <code>--na-dysk</code>;
+  <code>--usun-zrodlo</code> {{ tr("opróżnia miejsce, z którego przenosi).") }}</p>
+</details>
+{% endif %}
+
+{% if counts and counts.postgres_files %}
+<form method="post" action="/ustawienia/pliki/usun-z-postgresa" class="panel">
+  <p><strong>{{ tr("Usuń pliki z bazy") }}</strong></p>
+  <p>
+    <label><input type="radio" name="scope" value="with-disk-copy" checked {% if not editable %}disabled{% endif %}>
+{{ tr("tylko te, które leżą też na dysku (bez straty: odczyt weźmie kopię z dysku)") }}</label><br>
+    <label><input type="radio" name="scope" value="all" {% if not editable %}disabled{% endif %}>
+{{ tr("wszystkie (%(postgres_files)s), także te, których nie ma na dysku", postgres_files=counts.postgres_files) }}</label>
+  </p>
+  <p>
+    <label><input type="checkbox" name="confirm" value="1" {% if not editable %}disabled{% endif %}>
+{{ tr("Rozumiem, że przy „wszystkie” pliki, których nie ma na dysku, znikną na zawsze i trzeba je będzie pobrać od nowa.") }}</label>
+  </p>
+  <details class="small muted"><summary>{{ tr("Szczegóły dla administratora") }}</summary>
+{{ tr("Usunięcie nie zmniejsza pliku tabeli") }} <code>stored_files</code>{{ tr("; miejsce wraca po") }} <code>VACUUM FULL stored_files</code>{{ tr(". Przed usunięciem wszystkiego zrób") }} <code>kopia</code>.</details>
+  {% if editable %}<p><button type="submit">{{ tr("Usuń z bazy") }}</button></p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

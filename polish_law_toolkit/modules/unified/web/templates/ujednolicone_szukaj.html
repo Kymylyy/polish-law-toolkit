@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Szukaj aktu po nazwie — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Szukaj aktu po nazwie") }}</h1>
+<p class="small muted">
+{{ tr("Szukanie w źródle (ELI). Akty podstawowe są na początku, akty dotyczące innych aktów — na końcu.") }}
+{% for fragment in fragments('szukaj_wstep') %}{% include fragment %}{% endfor %}
+</p>
+
+<form class="search" method="get" action="/ujednolicone/szukaj">
+  <input type="search" name="nazwa" value="{{ nazwa }}" required
+         aria-label="{{ tr("Nazwa, skrót albo słowa z tytułu") }}" placeholder="{{ tr("np. konstytucja, kpc, od osób prawnych") }}">
+  {% for fragment in fragments('szukaj_opcje') %}{% include fragment %}{% endfor %}
+  <button type="submit">{{ tr("Szukaj") }}</button>
+  <a class="small" href="/ujednolicone" style="align-self:center">{{ tr("wróć do listy") }}</a>
+</form>
+
+{% if problem %}<p class="panel err">{{ problem }}</p>{% endif %}
+
+{% if nazwa and not problem and not hits %}
+<p class="muted" style="margin-top:1rem">
+{{ tr("Nic nie znaleziono. Wpisz fragment tytułu (min. 3 znaki), np. „podatku dochodowym od osób prawnych”.") }}
+</p>
+{% endif %}
+
+{% if hits %}
+<table style="margin-top:1rem">
+  <thead><tr><th>{{ tr("Adres") }}</th><th>{{ tr("Tytuł") }}</th><th>{{ tr("Status w źródle") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for h in hits %}
+    <tr>
+      <td class="mono" style="white-space:nowrap; vertical-align:top">{{ h.address }}</td>
+      <td style="vertical-align:top">{{ h.title }}
+        <div class="small muted">{{ h.kind }}{% if h.modifies %} {{ tr("· dotyczy innego aktu") }}{% endif %}</div></td>
+      <td style="vertical-align:top">{{ h.status }}</td>
+      <td style="vertical-align:top; white-space:nowrap">
+        {% if held[h.eli] %}
+          <a href="/ujednolicone/{{ h.publisher }}/{{ h.year }}/{{ h.position }}">{{ tr("już w bazie →") }}</a>
+        {% elif not h.has_unified %}
+          {% for fragment in fragments('szukaj_bez_ujednoliconego') %}{% include fragment %}{% endfor %}
+        {% else %}
+          <form method="post" action="/import" style="display:inline">
+            <input type="hidden" name="zakres" value="tekst-ujednolicony">
+            <input type="hidden" name="wroc" value="/ujednolicone">
+            <input type="hidden" name="reference" value="{{ h.eli }}">
+            <button type="submit" title="{{ tr("Pobiera tekst; zwykle trwa minutę.") }}">{{ tr("Dodaj") }}</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

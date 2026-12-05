@@ -1,0 +1,35 @@
+{# A bar that stays at the top of the screen while the text is read, to go from one change to the next
+   (and back) without scrolling for them: buttons, and the keys `n` / `p` when no field has focus.
+   `zmiany_selektor` is what counts as a change on the page that includes this.  Without JavaScript the
+   text is all there; only the jumping is lost, and the list of changes (where the page has one) still
+   links to each. #}
+<div id="skok-zmian" class="panel small" style="position:sticky;top:0;z-index:5;display:flex;gap:.6rem;align-items:center;margin-top:1rem">
+  <strong>{{ tr("Zmiana") }} <span id="skok-nr">–</span> z <span id="skok-ile">0</span></strong>
+  <button type="button" class="ghost small" id="skok-wstecz" title="{{ tr("poprzednia zmiana (klawisz p)") }}">{{ tr("▲ poprzednia") }}</button>
+  <button type="button" class="ghost small" id="skok-dalej" title="{{ tr("następna zmiana (klawisz n)") }}">{{ tr("▼ następna") }}</button>
+</div>
+<script>
+(function () {
+  var all = Array.prototype.slice.call(document.querySelectorAll({{ zmiany_selektor | tojson }}));
+  // A change that sits inside another change (a point under a reworded paragraph) is not a stop of its own.
+  var stops = all.filter(function (el) { return !all.some(function (o) { return o !== el && o.contains(el); }); });
+  var nr = document.getElementById("skok-nr"), ile = document.getElementById("skok-ile");
+  var now = -1;
+  ile.textContent = stops.length;
+  function go(i) {
+    if (!stops.length) return;
+    now = Math.max(0, Math.min(stops.length - 1, i));
+    stops.forEach(function (el, k) { el.style.outline = k === now ? "2px solid #d9a441" : ""; });
+    stops[now].scrollIntoView({block: "center"});
+    if (window.tcShow && stops[now].id) window.tcShow(stops[now].id, false);
+    nr.textContent = now + 1;
+  }
+  document.getElementById("skok-dalej").addEventListener("click", function () { go(now + 1); });
+  document.getElementById("skok-wstecz").addEventListener("click", function () { go(now < 0 ? 0 : now - 1); });
+  document.addEventListener("keydown", function (e) {
+    var t = (e.target.tagName || "").toLowerCase();
+    if (t === "input" || t === "textarea" || t === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "n") go(now + 1); else if (e.key === "p") go(now < 0 ? 0 : now - 1);
+  });
+})();
+</script>

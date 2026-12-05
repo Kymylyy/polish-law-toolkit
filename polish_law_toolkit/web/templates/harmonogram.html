@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_plan.html" import tryb, automat %}
+{% block title %}{{ tr("Rytm i limity — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_zadania_zakladki.html" %}
+<h1>{{ tr("Rytm i limity") }}</h1>
+<p class="lead">{{ tr("Tu decydujesz, kiedy program pracuje sam, na przykład co 6 godzin albo tylko w nocy, i ile prac może wykonywać naraz.") }}</p>
+
+{# Two cards side by side: is anything that should run stopped, and the limits every piece of
+   work shares.  The limits were a link in a sentence; a person looking for "ile naraz" now sees
+   the number and the button to change it. #}
+<div class="decyzja-karty" style="max-width:70rem;margin-bottom:1rem">
+  {% if summary.stopped %}
+  <section class="panel" style="margin:0" role="alert">
+    <strong class="warn-text">■ {{ summary.stopped | length }}
+      {{ 'rzecz nie działa sama' if summary.stopped | length == 1 else 'rzeczy nie działają same' }}, choć powinna:</strong>
+    <ul class="small" style="margin:.3rem 0 0 1.1rem">
+      {% for r in summary.stopped %}<li><a href="#plan-{{ r.key | replace('.', '-') }}">{{ r.title }}</a></li>{% endfor %}
+    </ul>
+    <p class="small muted" style="margin:.3rem 0 0">{{ tr("Przy każdej poniżej jest powód i przycisk, który naprawia.") }}</p>
+  </section>
+  {% else %}
+  <section class="panel" style="margin:0" role="status">
+    <strong class="ok-text">{{ tr("✔ Wszystko, co ma działać samo, działa.") }}</strong>
+    <p class="small muted" style="margin:.3rem 0 0">{{ tr("Samo rusza %(auto)s %(w)s; reszta tylko po kliknięciu.", auto=summary.auto, w='praca' if summary.auto == 1 else 'prace' if summary.auto in (2, 3, 4) else 'prac') }}</p>
+  </section>
+  {% endif %}
+  <section class="panel" style="margin:0">
+    <strong>{{ tr("Limity") }}</strong>
+    <dl class="small" style="display:grid;grid-template-columns:max-content 1fr;gap:.15rem .6rem;margin:.3rem 0 .4rem">
+      <dt class="muted">{{ tr("Zadania naraz") }}</dt><dd style="margin:0">{{ tr("najwyżej %(slots)s · teraz trwa %(working)s", slots=summary.slots, working=summary.working) }}</dd>
+      <dt class="muted">{{ tr("Tryb offline") }}</dt><dd style="margin:0">{% if offline_on %}<span class="warn-text">{{ tr("włączony — nic nie pobiera z internetu") }}</span>{% else %}{{ tr("wyłączony") }}{% endif %}</dd>
+    </dl>
+    <a class="small" href="/ustawienia/kolejka">{{ tr("Zmień limity →") }}</a>
+  </section>
+</div>
+
+{% if not editable %}
+<p class="panel small">{{ tr("Zmienia tu tylko administrator (albo serwer nasłuchujący tylko na tym komputerze), więc strona jest do odczytu.") }}</p>
+{% endif %}
+
+<p class="small muted" style="max-width:62rem">{{ tr("To, co zlecisz kliknięciem, idzie przed pracą z rytmu.") }}</p>
+
+{# One card per kind of work, the way the queue draws a job: what it does, when it starts and
+   what the person can do.  The long verdict box and the ticks are shown only for work that is
+   not running by itself; under a working one a green line said "fine" a dozen times. #}
+{% for p in items %}
+<section class="praca-rytm" id="plan-{{ p.key | replace('.', '-') }}">
+  <div class="gora">
+    <h3>{{ p.title }}</h3>
+    <span class="kiedy">
+      {% if p.mode == 'auto' %}{{ tr("Rusza sama, w swoim rytmie") }}{% elif p.mode == 'after' %}{{ tr("Rusza sama, zaraz po innej pracy") }}{% else %}{{ tr("Rusza, gdy klikniesz") }}{% endif %}
+      {% if p.state == 'running' %} · <span class="ok-text">{{ tr("pracuje teraz") }}</span>{% if p.run_id %} (<a href="/importy/{{ p.run_id }}">{{ tr("zobacz") }}</a>){% endif %}
+      {% elif p.state == 'paused' %} · <span class="warn-text">{{ tr("wstrzymana") }}</span>
+      {% elif p.state == 'off' %} · <span class="muted">{{ tr("wyłączona") }}</span>{% endif %}
+    </span>
+  </div>
+  <p class="opis-pracy">{{ p.detail }}{% if p.note %} {{ p.note }}{% endif %}</p>
+  {% if p.verdict.level in ('stop', 'paused', 'decide') %}{{ automat(p, '/harmonogram', editable) }}
+  {% elif p.verdict.level == 'ok' %}<p class="small ok-text">✔ {{ p.verdict.text }}</p>
+  {% elif p.verdict.level == 'hand' and p.cyclable %}<p class="small muted">{{ p.verdict.text }}</p>
+  {% elif p.why %}<p class="small muted">{{ p.why }}</p>{% endif %}
+  <dl class="termin">
+    {% if p.last and p.last != '–' and p.last != '—' %}<dt>{{ tr("Ostatnio") }}</dt><dd>{{ p.last }}</dd>{% endif %}
+    {% if p.next and p.next != '—' %}<dt>{{ tr("Następnie") }}</dt><dd>{{ p.next }}</dd>{% endif %}
+    {% if p.repeat %}<dt>{{ tr("Rytm") }}</dt><dd>{{ p.repeat.words }}{% if p.repeat.window %}{{ tr(", w godzinach %(window)s", window=p.repeat.window) }}{% endif %}{% if p.repeat.enabled %}{% if p.repeat.next %}{{ tr("; następny %(next)s", next=p.repeat.next) }}{% endif %}{% else %} {{ tr("(wyłączony)") }}{% endif %}{% if p.from_manual %} {{ tr("· ustawiony przez Ciebie") }}{% endif %}
+      {% if p.repeat.why %}<div class="muted">{{ p.repeat.why }}</div>{% endif %}{% if p.repeat.error %}<div class="err">{{ p.repeat.error }}</div>{% endif %}</dd>{% endif %}
+  </dl>
+  <div class="akcje-rytm">
+    {% if editable and not p.info_only %}
+      {% if p.can_start %}<form method="post" action="/harmonogram/{{ p.key }}/uruchom"><button class="small">{{ tr("Uruchom teraz") }}</button></form>{% endif %}
+      {% if p.can_pause %}<form method="post" action="/harmonogram/{{ p.key }}/{{ 'wznow' if p.paused else 'pauza' }}"><button class="small ghost">{{ 'Wznów' if p.paused else 'Wstrzymaj' }}</button></form>{% endif %}
+      {% if p.repeat %}
+        <form method="post" action="/harmonogram/{{ p.key }}/powtarzanie/{{ 'wylacz' if p.repeat.enabled else 'wlacz' }}"><button class="small ghost">{{ 'Wyłącz rytm' if p.repeat.enabled else 'Włącz rytm' }}</button></form>
+        <form method="post" action="/harmonogram/{{ p.key }}/powtarzanie/usun" onsubmit="return confirm('Usunąć rytm? Praca zostanie ręczna, nic się nie skasuje.');"><button class="small ghost">{{ tr("Usuń rytm") }}</button></form>
+      {% endif %}
+    {% endif %}
+    {% if p.link %}<a class="small" href="{{ p.link }}">{{ tr("Szczegóły") }}</a>{% endif %}{% if p.settings_link and p.settings_link != p.link %}<a class="small" href="{{ p.settings_link }}">{{ tr("Ustawienia") }}</a>{% endif %}
+    {% if p.plan.module and p.verdict.level not in ('hand',) %}<a class="small" href="/automaty/{{ p.plan.module }}">{{ tr("Etapy i zalecany rytm") }}</a>{% endif %}
+  </div>
+  {% if editable and p.cyclable %}
+  <details class="rytm-edycja">
+    <summary>{{ 'Zmień rytm…' if p.repeat else 'Uruchamiaj cyklicznie…' }}</summary>
+    <form method="post" action="/harmonogram/{{ p.key }}/powtarzaj">
+      <p><label>{{ tr("Jak często") }}<br>
+        <select name="rytm">
+          {% for label, entry in presets %}<option value="{{ entry }}" {{ 'selected' if p.repeat and p.repeat.rhythm == entry }}>{{ label }}</option>{% endfor %}
+        </select></label></p>
+      <p><label>{{ tr("albo własny wpis") }} <input name="wlasny" size="14" placeholder="{{ tr("co 36h") }}" title="{{ tr("Np. „co 36h”, „co 90m”, „co 2d” albo zapis cron: minuta godzina dzień miesiąc dzień-tygodnia, np. 30 2 * * 1") }}"></label></p>
+      <p><label>{{ tr("Tylko w godzinach") }} <input name="okno" size="6" placeholder="1-6" value="{{ p.repeat.window if p.repeat else '' }}"></label> <span class="muted small">{{ tr("puste = całą dobę") }}</span></p>
+      <button class="small">{{ tr("Zapisz rytm") }}</button>
+      <div class="muted small" style="margin-top:.2rem">{{ tr("Gdy komputer był wyłączony, zaległa praca rusza raz.") }}</div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

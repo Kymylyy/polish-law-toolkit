@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% import "_wizualna_makra.html" as wyniki_ %}
+{% set base = nav.base %}
+{% set here = nav.url('/strona/' ~ page_no) %}
+{% block title %}{{ tr("Strona %(page_no)s (BETA) — %(display_address)s", page_no=page_no, display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Strona %(page_no)s", page_no=page_no) }} <span class="beta" title="{{ tr("Wersja próbna: obraz strony sprawdza drugi czytelnik, który bywa w błędzie.") }}">{{ tr("BETA") }}</span></h1>
+{{ rodzaje_.rodzaj(rodzaj_widoku(view)) }}
+<p class="stat-row">
+  <span>{{ act.title[:80] }}</span>
+  <span>{{ text.text_type_label }}</span>
+  {% if text.valid_from %}<span>{{ tr("wersja od") }} <span class="mono">{{ text.valid_from }}</span></span>{% endif %}
+</p>
+{% include "_version_bar.html" %}
+
+{# Says which text the picture was set against.  "Porównanie z zapisanym
+   tekstem" and "OCR: … · tekst: …" left open whether that was the parser's
+   reading or the provision as it stands in the database - it is the lines
+   stored at import (`visual.stored`), not the provision's final wording. #}
+{{ wyniki_.z_czym(compared_with) }}
+<p class="small muted">{{ tr("Nie wpływa na wynik wersji; ramki na obrazie to podpowiedź, nie dowód.") }}</p>
+<p class="small">
+  {% if previous_page %}<a href="{{ nav.url('/strona/' ~ previous_page) }}">{{ tr("← strona %(previous_page)s", previous_page=previous_page) }}</a>{% endif %}
+  {% if next_page %}{% if previous_page %} · {% endif %}<a href="{{ nav.url('/strona/' ~ next_page) }}">{{ tr("następna z wynikiem: %(next_page)s →", next_page=next_page) }}</a>{% endif %}
+  · <a href="{{ nav.url('/wizualna') }}#wyniki">{{ tr("wszystkie strony do przejrzenia") }}</a>
+  · <a href="{{ nav.url('/pdf') }}#page={{ page_no }}">{{ tr("otwórz PDF") }}</a>
+</p>
+
+{% if visual %}
+<p class="stat-row">
+  <span>{{ tr("nieodczytany tusz:") }} <strong>{{ '%.1f' % (visual.ink_ratio * 100) }}%</strong></span>
+  <span>{{ tr("plam:") }} <strong>{{ visual.blobs|length }}</strong></span>
+  <span>{{ tr("OCR:") }}
+{% if visual.ocr_status == 'ok' %}{{ tr("wykonany") }}
+{% elif visual.ocr_status == 'niedostepny' %}{{ tr("niedostępny (brak Tesseracta)") }}
+{% elif visual.ocr_status == 'w_kolejce' %}{{ tr("w kolejce (czeka na zadanie „OCR”)") }}
+{% elif visual.ocr_status == 'blad' %}{{ tr("zawiódł na tej stronie") }}
+{% else %}{{ tr("nie zamówiono") }}{% endif %}</span>
+  <span class="muted small">{{ tr("wersja kontroli %(visual_version)s", visual_version=visual.visual_version) }}</span>
+</p>
+{% else %}
+<p class="small muted">{{ tr("Tej strony nikt jeszcze nie sprawdził obrazem —") }}
+<a href="{{ nav.url('/wizualna') }}">{{ tr("wygeneruj kontrolę wizualną") }}</a>
+{{ tr("(albo") }} <code>polish_law_toolkit wizualna</code> {{ tr("w terminalu).") }}</p>
+{% endif %}
+
+<div class="strona-wraz">
+  <div class="strona-obraz" style="position:relative;max-width:46rem">
+    <img src="{{ nav.url('/strona/' ~ page_no ~ '/obraz.png') }}" alt="Strona {{ page_no }} pliku PDF"
+         style="width:100%;display:block;border:1px solid var(--line)">
+    {% if visual %}
+    <svg viewBox="0 0 {{ width }} {{ height }}" preserveAspectRatio="none"
+         style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
+      {% for b in visual.blobs %}
+      <rect x="{{ b.x0 }}" y="{{ b.top }}" width="{{ b.x1 - b.x0 }}" height="{{ b.bottom - b.top }}"
+            fill="rgba(179,38,30,.15)" stroke="#b3261e" stroke-width="1.2">
+        <title>{{ tr("nieodczytany tusz, %(area)s px", area=b.area) }}</title></rect>
+      {% endfor %}
+      {% for f in visual.findings if f.box %}
+      <rect x="{{ f.box[0] }}" y="{{ f.box[1] }}" width="{{ f.box[2] - f.box[0] }}" height="{{ f.box[3] - f.box[1] }}"
+            class="znal znal-{{ f.level }}">
+        <title>{{ tr("%(w)s — %(w2)s na obrazie (OCR): %(ocr)s w bazie: %(stored)s", w=level_labels[f.level], w2=kind_labels.get(f.kind, f.kind), ocr=f.ocr, stored=f.stored) }}</title></rect>
+      {% endfor %}
+    </svg>
+    {% endif %}
+  </div>
+
+  <div class="strona-boki">
+    {% if findings %}
+    <h2>{{ tr("Co OCR odczytał inaczej niż wiersze w bazie") }}</h2>
+    {% for level in ['potwierdzone', 'mocne', 'wskazowka', 'wyjasnione', 'poprawione', 'informacja'] %}
+      {% set group = findings | selectattr('level', 'equalto', level) | list %}
+      {% if group %}
+      <h3 class="znal-naglowek znal-{{ level }}">{{ level_labels[level] }} <span class="muted small">({{ group | length }})</span></h3>
+      <p class="small muted" style="margin:0 0 .4rem">{{ level_help[level] }}</p>
+      <ul class="small" style="list-style:none;padding-left:0">
+        {% for f in group %}
+        <li class="znalezisko-strony">
+          <strong>{{ kind_labels.get(f.kind, f.kind) }}</strong>
+          {% if f.path %}· <a class="mono" href="{{ nav.url('/unit/' ~ f.path) }}">{{ f.citation }}</a>{% endif %}
+          {% if f.pdfium %}<span class="muted">{{ tr("— PDFium widzi tu to samo (różnica nr %(pdfium)s)", pdfium=f.pdfium) }}</span>{% endif %}
+          {% if f.obcieto %}<span class="muted">{{ tr("— jeszcze %(obcieto)s", obcieto=f.obcieto) }}</span>{% endif %}
+          {% if f.kind != 'truncated' %}<span class="muted">· {{ f.where }}</span>{% endif %}
+          <div class="strony-pary">
+            <div>{{ tr("na obrazie (OCR") }}{% if f.confidence is not none %}{{ tr(", pewność %(confidence)s%%", confidence=f.confidence) }}{% endif %}):
+              {% if f.ocr_block %}{{ wyniki_.blok_ocr(f) }}{% else %}<span class="mono"><strong>{{ f.ocr or '—' }}</strong></span>{% endif %}</div>
+            <div>{{ tr("w bazie: %(w)s", w=wyniki_.w_bazie(f, nav)) }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    {% endfor %}
+    <p class="small muted">Sposób porównania: {{ 'wiersz po wierszu' if visual.ocr_method == 'wiersze' else 'strona jako całość' }}.</p>
+    {% endif %}
+    {% if second_reader %}
+    <h2>{{ tr("Rozbieżności z drugim czytnikiem na tej stronie (%(w)s)", w=second_reader|length) }}</h2>
+    <ul class="small">
+      {% for d in second_reader %}
+      <li><span class="badge">{{ diff_kind_labels.get(d.kind, d.kind) }}</span>
+        <span class="mono">{{ (d.source_text or d.stored_text or '')[:140] }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if visual and visual.numbers_missing %}
+    <h2>{{ tr("Liczby z obrazu, których nie ma w tekście") }}</h2>
+    <p class="mono">{{ visual.numbers_missing | join(', ') }}</p>
+    {% endif %}
+    {% if visual and visual.ocr_missing %}
+    <h2>{{ tr("Słowa z obrazu bez odpowiednika w tekście") }}</h2>
+    <p class="mono small">{{ visual.ocr_missing | join(' ') }}</p>
+    {% endif %}
+    {% if visual and visual.ocr_extra %}
+    <h2>{{ tr("Słowa tekstu, których OCR nie zobaczył") }}</h2>
+    <p class="mono small muted">{{ visual.ocr_extra | join(' ') }}</p>
+    {% endif %}
+
+    <h2>{{ tr("Wiersze tej strony zapisane w bazie") }}</h2>
+    <p class="small muted" style="margin:0 0 .3rem">{{ tr("Tekst warstwy PDF, wiersz po wierszu, tak jak zapisał go import — zanim wiersze złożono w przepisy. To z nimi porównano obraz.") }}</p>
+    {% if lines %}
+      <div class="mono small" style="white-space:pre-wrap">{% for l in lines %}{{ l.text }}{% if roles_shown.get(l.role) %}  [{{ roles_shown[l.role] }}]{% endif %}
+{% endfor %}</div>
+    {% else %}
+      <p class="small muted">{{ tr("Żaden wiersz tej wersji nie pochodzi z tej strony (albo zapisano ją przed śledzeniem wierszy — wczytaj akt ponownie).") }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

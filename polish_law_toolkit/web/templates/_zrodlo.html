@@ -1,0 +1,53 @@
+{# The file a passage was read from, shown or named.
+
+   On the server the panel embeds the PDF, opened at the right page: the whole
+   point of a difference card is that the reader can check it against the file
+   without taking anybody's word for it.
+
+   An offline export carries no PDFs - it is the database's own content and
+   nothing else - so there the panel says where the file is instead of framing
+   it.  Framing it anyway would mean 546 boxes each reaching for three
+   megabytes over the network: grey and empty for a reviewer working offline,
+   which is worse than absent, because an empty box reads as broken rather than
+   as elsewhere.  The link stays live for whoever does have the internet, and
+   keeps the `#page=` fragment, so it opens at the same place. #}
+{% macro zrodlo(text, page, href, phrase, note, offline, wycinek='', strona='') %}
+{# The page as a picture, next to the file itself: a JPEG with the line framed
+   (a strip of the page, and the whole page), which is what a reviewer needs to
+   hold the program's text against the print.  The frame is burned into the
+   picture, so it reads the same here and in an export. #}
+{% if wycinek or strona %}
+<div class="small obraz-strony" style="margin:.5rem 0 0">
+  <strong>{{ tr("Obraz strony %(page)s:", page=page) }}</strong>
+  {% if wycinek %}<a href="{{ wycinek }}" target="_blank" rel="noopener">{{ tr("wycinek z ramką (JPG)") }}</a>{% endif %}
+  {% if wycinek and strona %}·{% endif %}
+  {% if strona %}<a href="{{ strona }}" target="_blank" rel="noopener">{{ tr("cała strona z ramką (JPG)") }}</a>{% endif %}
+  {% if wycinek %}
+  <a href="{{ wycinek }}" target="_blank" rel="noopener" class="wycinek-jpg">
+    <img loading="lazy" src="{{ wycinek }}" alt="Wycinek strony {{ page }} z ramką wokół miejsca, którego dotyczy uwaga">
+  </a>
+  {% endif %}
+</div>
+{% endif %}
+<details class="ctx pdf-box">
+  <summary class="small">
+{{ tr("Oryginalny PDF — s. %(page)s", page=page) }}
+{%- if note %} <span class="muted">{{ note }}</span>{% endif %}
+  </summary>
+  <p class="small muted" style="margin:.5rem 0">
+    <span title="sha256 {{ text.sha256 }}">{{ tr("Plik zapisany przy imporcie — dokładnie ten, z którego odczytano tekst.") }}</span>
+    {% if phrase %}{{ tr("Szukaj w podglądzie:") }} <span class="mono">{{ phrase }}</span>{% endif %}
+    · <a href="{{ href }}" target="_blank" rel="noopener">{{ tr("otwórz w nowej karcie") }}</a>
+  </p>
+  {% if offline %}
+    <p class="small" style="margin:.5rem 0 0">
+{{ tr("Eksport nie zawiera plików PDF. Odnośnik wyżej otworzy plik") }}
+<span class="mono">{{ text.file_name }}</span> {{ tr("w serwisie ELI na s. %(page)s, jeśli masz połączenie z internetem.", page=page) }}
+</p>
+  {% else %}
+    {# `loading="lazy"` keeps a 2-3 MB file from loading until the card is opened. #}
+    <iframe class="pdf-frame" loading="lazy" src="{{ href }}"
+            title="Oryginalny PDF, strona {{ page }}"></iframe>
+  {% endif %}
+</details>
+{% endmacro %}

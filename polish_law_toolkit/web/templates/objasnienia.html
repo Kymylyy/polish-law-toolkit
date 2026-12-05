@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% block title %}{{ tr("Pomoc — Polskie prawo") }}{% endblock %}
+{% block content %}
+<div class="glossary">
+
+<h1>{{ tr("Pomoc") }}</h1>
+<p class="small muted">
+{{ tr("Co znaczą pojęcia, znaki i stany widoczne w programie.") }}
+</p>
+
+{# The page is long, and it is reached mostly by a link into one section; a
+   reader who arrives at the top needs a way to the rest without scrolling
+   through all of it. #}
+<nav class="small" aria-label="{{ tr("Spis treści") }}">
+  <strong>{{ tr("Spis treści:") }}</strong>
+  <a href="#o-programie">{{ tr("O programie") }}</a> ·
+  <a href="#pojecia">{{ tr("Pojęcia") }}</a> ·
+  {% if dated %}<a href="#rodzaje-dokumentow">{{ tr("Rodzaje dokumentów") }}</a> ·{% endif %}
+  <a href="#rodzaje-tekstu">{{ tr("Który tekst czytasz") }}</a> ·
+  <a href="#oznaczenia-jednostek">{{ tr("Znaki przy przepisie") }}</a> ·
+  <a href="#dla-sprawdzajacych">{{ tr("Dla sprawdzających:") }}</a>
+  <a href="#poprawki">{{ tr("Poprawki ręczne") }}</a> ·
+  <a href="#kontrole">{{ tr("Kontrole importu") }}</a>
+  {% for fragment in fragments('glossary_toc') %}{% include fragment %}{% endfor %}
+</nav>
+
+{# What a reader who has never seen the program needs before anything else
+   on this page: what it is, where the text comes from, how far to trust it.
+   The rest of the page is the vocabulary of checking the reading, which most
+   readers never need; this part is short on purpose. #}
+<section class="panel" id="o-programie">
+  <h2 style="margin-top:0">{{ tr("O programie") }}</h2>
+  <p>
+{{ tr("Program pobiera ustawy z") }} <a href="https://api.sejm.gov.pl/eli_pl.html" rel="noopener">{{ tr("serwisu ELI Sejmu") }}</a>{{ tr(", odczytuje je z plików PDF i dzieli na artykuły, ustępy, punkty i litery. Można je czytać, przeszukiwać i eksportować. To nie jest serwis Sejmu.") }}
+</p>
+  <p>
+    <strong>{{ tr("Tekst ujednolicony") }}</strong> {{ tr("to opracowanie Kancelarii Sejmu: ustawa ze wszystkimi dotąd wprowadzonymi zmianami. Nie ma mocy urzędowej. Wiążący jest tekst ogłoszony w Dzienniku Ustaw.") }}
+</p>
+  <p>
+{{ tr("Odczyt PDF-u może się pomylić, więc program porównuje każdy tekst z plikiem. Liczba") }}
+<span class="badge warn">{{ tr("⚠ do przejrzenia") }}</span> {{ tr("przy akcie to miejsca, które mogą różnić się od PDF-u; zakładka") }} <em>{{ tr("Kontrola") }}</em> {{ tr("pokazuje je obok obrazu strony. Gdy coś ma znaczenie, sprawdź przepis w oryginalnym PDF-ie (zakładka") }} <em>{{ tr("Eksport") }}</em> {{ tr("albo link przy wersji).") }}
+</p>
+  <p class="small muted" style="margin-bottom:0">
+{{ tr("Program sam sprawdza, czy źródło ma nowszy tekst, i zachowuje każdą wersję PDF-u (zakładka") }} <em>{{ tr("Wersje") }}</em>).
+  </p>
+  <h3 id="licencje" style="margin-bottom:.3rem">{{ tr("Licencje oprogramowania") }}</h3>
+  <p class="small muted" style="margin-top:0">
+{{ tr("Licencja jest własnością modułu, nie całego programu. Rdzeń i moduły publiczne są na licencji") }}
+<a href="https://www.apache.org/licenses/LICENSE-2.0" rel="noopener">{{ tr("Apache 2.0") }}</a>{{ tr("; moduły prywatne nie są nikomu licencjonowane (wszelkie prawa zastrzeżone). Licencja obejmuje kod, nie teksty aktów prawnych.") }}
+</p>
+  <table class="small"><tbody>
+    {% for e in module_licence_entries() %}<tr><td><a href="/licencje#{{ e.key }}">{{ e.label }}</a></td><td>{{ e.license_label }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small muted">{{ tr("Szczegóły każdej części:") }} <a href="/licencje">{{ tr("strona Licencje") }}</a>.</p>
+</section>
+
+{# The words the rest of the interface uses without explaining - the program's
+   own vocabulary rather than the law's.  One sentence each; the sections
+   below say more where there is more to say. #}
+<h2 id="pojecia">{{ tr("Pojęcia używane w programie") }}</h2>
+<table>
+  <tbody>
+    <tr><td>{{ tr("jednostka redakcyjna, przepis") }}</td><td>{{ tr("Artykuł, ustęp, punkt, litera albo tiret — części, na które program dzieli tekst ustawy.") }}</td></tr>
+    <tr><td>{{ tr("kontrola") }}</td><td>{{ tr("Automatyczne sprawdzenie, czy odczytany tekst zgadza się z PDF-em — zob.") }}
+<a href="#kontrole">{{ tr("Kontrole importu") }}</a>.</td></tr>
+    <tr><td>{{ tr("parser, wersja odczytu") }}</td><td>{{ tr("Parser to część programu, która czyta PDF. „Wersja odczytu” to wersja programu, która odczytała dany tekst. Starsze odczyty można powtórzyć z zapisanych PDF-ów, nic nie pobierając.") }}</td></tr>
+    <tr><td>{{ tr("wydanie") }}</td><td>{{ tr("Jeden plik z tekstem aktu (oryginalny, ujednolicony…). Akt może mieć kilka wydań — zob.") }} <a href="#rodzaje-tekstu">{{ tr("Który tekst czytasz") }}</a>.</td></tr>
+    <tr><td>{{ tr("tekst ujednolicony (t.j.)") }}</td><td>{{ tr("Ustawa ze wszystkimi dotychczasowymi zmianami w jednym tekście. Źródło co jakiś czas publikuje nowy plik.") }}</td></tr>
+    <tr><td>{{ tr("ELI") }}</td><td>{{ tr("Adres aktu w źródle (np.") }} <span class="mono">{{ tr("DU/1997/483") }}</span> {{ tr("to Dz.U. 1997 poz. 483).") }}</td></tr>
+    <tr><td>{{ tr("OCR, kontrola obrazem") }}</td><td>{{ tr("Porównanie obrazu strony PDF z odczytanym tekstem. Pokazuje miejsca, w których coś mogło zostać pominięte.") }}</td></tr>
+    <tr><td>{{ tr("etap") }}</td><td>{{ tr("Jeden krok przetwarzania aktu (np. odczyt tekstu, kontrola). Gdy jeden się nie uda, pozostałe idą dalej.") }}</td></tr>
+    <tr><td>{{ tr("różnice z PDF, sprawdzenia") }}</td><td>{{ tr("Dwie części kontroli. Sprawdzenia to automatyczne testy tekstu; różnice z PDF to miejsca, w których tekst odbiega od pliku (czekają na decyzję albo są wyjaśnione).") }}</td></tr>
+    <tr><td>●</td><td>{{ tr("Zakładka dotyczy kontroli tekstu, który czytasz.") }}</td></tr>
+    <tr><td>{{ tr("meble strony") }}</td><td>{{ tr("Nagłówki, stopki i numery stron PDF — nie treść aktu.") }}</td></tr>
+    <tr><td>{{ tr("tusz") }}</td><td>{{ tr("Ciemne piksele na obrazie strony. Kontrola obrazem szuka tuszu bez odpowiadającego mu odczytanego wiersza.") }}</td></tr>
+    {% for fragment in fragments('glossary_terms') %}{% include fragment %}{% endfor %}
+  </tbody>
+</table>
+
+{# Kinds of document, and the official text among the texts one can read,
+   only where something places versions in time: an installation that reads
+   the tekst ujednolicony alone holds no official text, and describing one
+   ("można się na nią powoływać") promised what it cannot show. #}
+{% if dated %}
+<h2 id="rodzaje-dokumentow">{{ tr("Rodzaje dokumentów") }}</h2>
+<p class="small muted">
+{{ tr("Każdy rodzaj dokumentu ma własny znak i kolor.") }}
+</p>
+{{ rodzaje_.legenda() }}
+{% endif %}
+
+<h2 id="rodzaje-tekstu">{{ tr("Który tekst czytasz") }}</h2>
+<p class="small muted" style="margin-top:-.4rem">
+{{ tr("Teksty, które można czytać, są kilku rodzajów.") }}
+</p>
+<table>
+  <tbody>
+    <tr>
+      <td>{{ rodzaje_.rodzaj('biezacy', 'tekst ujednolicony') }}</td>
+      <td>{{ tr("Bieżący tekst utrzymywany przez") }} <strong>{{ tr("Kancelarię Sejmu") }}</strong>{{ tr(", pobrany spod adresu samej ustawy. To stan na dziś — dlatego akt otwiera się właśnie na nim. Nie jest umieszczony w czasie: nie ma daty, od której obowiązuje, więc nie odpowiada na pytanie „co ustawa mówiła danego dnia”.") }}</td>
+    </tr>
+    {% if dated %}
+    <tr>
+      <td>{{ rodzaje_.rodzaj('urzedowy') }}</td>
+      <td>{{ tr("Wersja") }} <strong>{{ tr("urzędowa") }}</strong>{{ tr(": tekst ogłoszony urzędowo, odczytany z pliku PDF. Można się na nią powoływać. Ma własny PDF, więc da się sprawdzić wierność importu (") }}<em>{{ tr("Kontrola") }}</em>).</td>
+    </tr>
+    {% endif %}
+    {% for fragment in fragments('glossary_text_kinds') %}{% include fragment %}{% endfor %}
+  </tbody>
+</table>
+
+<h2 id="oznaczenia-jednostek">{{ tr("Znaki przy przepisie") }}</h2>
+<table>
+  <tbody>
+    <tr>
+      <td><span class="attn">⚠</span></td>
+      <td>{{ tr("Różnica wobec PDF, której nikt nie zatwierdził (czy odczyt jest wierny?). Zob.") }} <em>{{ tr("Kontrola") }}</em>.</td>
+    </tr>
+    {% for fragment in fragments('glossary_marks') %}{% include fragment %}{% endfor %}
+    <tr>
+      <td><span class="attn fix">✍</span></td>
+      <td>{{ tr("Ktoś poprawił ten przepis ręcznie. Odsyła do odczytu programu sprzed poprawki. Zob.") }}
+<em>{{ tr("Poprawki") }}</em>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="dla-sprawdzajacych" style="margin-top:2.5rem">{{ tr("Dla sprawdzających odczyt") }}</h2>
+<p class="small muted">
+{{ tr("Narzędzia do sprawdzania i poprawiania odczytu. Do czytania ustaw nie są potrzebne.") }}
+</p>
+
+<h2 id="poprawki">{{ tr("Poprawki ręczne") }}</h2>
+<p class="small muted" style="margin-top:-.4rem">
+{{ tr("Poprawka jako jedyna zmienia sam tekst; reszta zapisuje tylko ocenę (np. „różnica do przyjęcia”).") }}
+</p>
+<p class="small muted">
+{{ tr("Poprawka zostaje po ponownym pobraniu aktu (jest przypięta do") }} <strong>{{ tr("treści") }}</strong> {{ tr("wiersza PDF-u) i jest nanoszona przy każdym odczycie pliku. Odczyt sprzed poprawki też zostaje.") }}
+</p>
+<p class="small muted">
+  W <strong>{{ tr("edytorze odczytu") }}</strong> {{ tr("kliknij") }} <em>{{ tr("popraw") }}</em> {{ tr("przy wierszu PDF i wybierz, co jest nie tak:") }}
+</p>
+<table>
+  <tbody>
+    <tr><td>{{ tr("Tu zaczyna się nowy przepis") }}<br><span class="muted small">{{ tr("zaczyna przepis") }}</span></td>
+      <td>{{ tr("Ten wiersz otwiera wskazaną jednostkę („lit. b”, „pkt 3”). Tak powstaje przepis, którego parser nie zobaczył. Gdy wiersz zaczyna się od oznaczenia, którego parser nie uznał, edytor sam je podpowiada.") }}</td></tr>
+    <tr><td>{{ tr("Ten wiersz nie zaczyna żadnego przepisu") }}<br><span class="muted small">{{ tr("nie zaczyna przepisu") }}</span></td>
+      <td>{{ tr("Ten wiersz nie otwiera niczego. Jednostka, którą parser tu zobaczył, znika, a jej treść wchodzi do bieżącej.") }}</td></tr>
+    <tr><td>{{ tr("Ten tekst należy do innego przepisu") }}<br><span class="muted small">{{ tr("należy do") }}</span></td>
+      <td>{{ tr("Słowa tego wiersza należą do wskazanego przepisu, a nie do tego, do którego parser je przypisał. Tak wyraża się też część wspólną: wskazuje się przepis, którego wyliczenie ten tekst zamyka. Przepis musi być w tym miejscu pliku otwarty, bo inaczej tekst zostałby zapisany poza kolejnością czytania.") }}</td></tr>
+    <tr><td>{{ tr("Tekst tego wiersza jest źle odczytany") }}<br><span class="muted small">{{ tr("brzmi") }}</span></td>
+      <td>{{ tr("Wiersz czyta się inaczej, niż podał go plik: rozwiązana pauza, indeks górny, nieodwzorowany znak.") }}</td></tr>
+    <tr><td>{{ tr("Ten wiersz nie należy do tekstu aktu") }}<br><span class="muted small">{{ tr("pominięcie wiersza") }}</span></td>
+      <td>{{ tr("Pieczęć, numer strony, stopka, której parser nie rozpoznał: wiersz nie wejdzie do żadnego przepisu. Odwrotnie,") }} <em>{{ tr("To jest tekst aktu") }}</em> {{ tr("przy wierszu, który parser wziął za stopkę, nagłówek strony albo przypis, wstawia go do tekstu w miejscu, w którym stoi w pliku.") }}</td></tr>
+    <tr><td>{{ tr("To jest tytuł / to zwykły tekst") }}<br><span class="muted small">{{ tr("tytuł czy treść") }}</span></td>
+      <td>{{ tr("O tym, czy wiersz jest tytułem, parser wnioskuje z wyśrodkowania i pogrubienia, a oba te znaki bywają mylące. „Oddział 2” albo „Rozdział 3a” złożone jak zwykły akapit otwierają po tej poprawce swoją jednostkę, a następny wiersz może zostać jej tytułem. Wyśrodkowane zdanie wraca do tekstu przepisu.") }}</td></tr>
+    <tr><td>{{ tr("✎ popraw tekst") }}<br><span class="muted small">{{ tr("brzmienie jednostki") }}</span></td>
+      <td>{{ tr("Furtka na to, czego wiersze nie wyrażą: wprowadzenie, treść albo część wspólna przepisu wpisana wprost. Jako jedyna zostawia po sobie różnicę wobec PDF, bo jednostka naprawdę nie mówi tego, co mówią jej wiersze. Ta różnica jest opisana jako") }} <em>{{ tr("poprawiona ręcznie") }}</em>{{ tr(", a nie ukryta.") }}</td></tr>
+    <tr><td><span class="badge warn">{{ tr("czeka na przebudowę") }}</span></td><td>{{ tr("Poprawka jest zapisana, ale wydania jeszcze nie przeczytano od nowa: tekst w bazie nie jest jeszcze tym, na co się zgodzono. Skutek widać w podglądzie edytora, a do tekstu trafia po „Przebuduj tekst z poprawkami”. Kontrola") }} <em>{{ tr("Poprawki ręczne") }}</em> {{ tr("do tego czasu nie przechodzi.") }}</td></tr>
+    <tr><td><span class="badge ok">{{ tr("działa") }}</span></td><td>{{ tr("Poprawka jest naniesiona i stosuje się przy każdym czytaniu pliku.") }}</td></tr>
+    <tr><td><span class="badge warn">{{ tr("przestała pasować") }}</span></td><td>{{ tr("Wiersz, na którym poprawka była zaczepiona, czyta się dziś inaczej albo go nie ma. Poprawka przestaje działać i mówi o tym wprost. Nigdy nie przestaje po cichu.") }}</td></tr>
+    <tr><td><span class="badge ok">{{ tr("już niepotrzebna") }}</span></td><td>{{ tr("Parser sam doszedł do tego, co wpisano ręcznie. Poprawka niczego już nie zmienia i można ją cofnąć.") }}</td></tr>
+  </tbody>
+</table>
+<p class="small muted">
+{{ tr("Cofnięcie ustawia datę, nie kasuje wiersza, a zmiana zdania dopisuje nowy wiersz wskazujący na poprzedni. Łańcuch tych wierszy — razem z tym, co parser czytał przy każdym kolejnym odczycie pliku — jest historią tego, jak ten fragment był rozpoznawany.") }}
+</p>
+
+<h2 id="kontrole">{{ tr("Kontrole importu") }}</h2>
+<p class="small muted">
+{{ tr("Każdy odczytany tekst przechodzi %(w)s (niżej). Brak wyniku znaczy „nie sprawdzono”, nie „w porządku”. Kontrola, której nie dało się wykonać (brak PDF-u), ma znak", w=plural(checks|length, "kontrolę", "kontrole", "kontroli")) }} <span class="mono">–</span> {{ tr("i nie liczy się ani na plus, ani na minus. Kontrolę, która nie przeszła, ale została zbadana, oznacz jako") }} <span class="mono">{{ tr("☑ zbadane") }}</span>{{ tr("; oznaczenie zostaje po ponownym imporcie, dopóki wynik się nie zmieni.") }}
+</p>
+<table>
+  <tbody>
+    {% for name, label, help in checks %}
+    <tr id="kontrola-{{ name }}">
+      {# The check's code stays in the anchor only - it is English. #}
+      <td>{{ label }}</td>
+      <td>{{ help }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% for fragment in fragments('glossary_sections') %}{% include fragment %}{% endfor %}
+
+{% set notes = fragments('glossary_notes') %}
+{% if notes %}
+<div class="panel" style="margin-top:1.5rem">
+  <p class="small" style="margin:0">
+    {% for fragment in notes %}{% include fragment %} {% endfor %}
+  </p>
+</div>
+{% endif %}
+
+</div>
+{% endblock %}

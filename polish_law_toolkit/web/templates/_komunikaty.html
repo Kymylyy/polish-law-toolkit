@@ -1,0 +1,8 @@
+{# The card at the top of every page (`web/komunikaty.py`): what the last press
+   did or refused, in one place.  Nothing else on a page prints `blad`,
+   `zapisano`, `info` or `ostrzezenie` - a page says it, this shows it. #}
+{% for m in komunikaty() %}
+<div class="komunikat komunikat-{{ m.level }}" role="{{ m.role }}">
+  <strong>{{ m.label }}:</strong> {{ m.text }}
+</div>
+{% endfor %}

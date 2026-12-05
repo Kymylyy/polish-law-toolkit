@@ -1,0 +1,66 @@
+{# One artefact an act is assembled from, as `/stan` shows it.
+
+   `_stan_aktu.html` used to lay these out and decide their wording in the
+   same breath, which is why the one card whose action is a choice between two
+   forms needed a branch of its own and drifted - it reported a failed attempt
+   differently from its eight neighbours until somebody noticed.  Here the
+   layout is one macro, and the card that is different passes its difference
+   in (`caller`) rather than forking the markup.
+
+   `m` is a `cards.MaterialCard`; `nav` and `request` are passed explicitly
+   because an imported macro sees only `env.globals`, never the caller's
+   context. #}
+{% from "_praca.html" import praca %}
+
+{% macro akcja(m, nav, request) %}
+{# The job badge, the form, or the link to what this card fetched - the logic
+   every card shares.  A queued job replaces the button rather than sitting
+   beside it: `claim_run` refuses a second run over one act, so the button
+   would start nothing and read as broken. #}
+{% set job = nav.job_for_field(m.action_field) if m.action_field else None %}
+{% if job %}
+  {{ praca(job) }}
+{% elif m.action_field and not eksport(request) %}
+  <form method="post" action="{{ nav.base }}/aktualizuj"
+        {% if m.confirm %}onsubmit="return confirm('{{ m.confirm }}');"{% endif %}>
+    <input type="hidden" name="{{ m.action_field }}" value="{{ m.action_value }}">
+    <button type="submit" class="small">{{ m.action_label }}</button>
+  </form>
+{% endif %}
+{% if m.open_params %}
+  <a class="small" href="{{ nav.url(**m.open_params) }}">{{ m.open_label }} →</a>
+{% endif %}
+{% endmacro %}
+
+{% macro karta(m, nav, request, stan_html='') %}
+<div class="stan-item" id="stan-{{ m.key }}">
+  <h3>{{ m.title }}</h3>
+  {# `stan_html` lets one card state itself as a sentence about the whole act
+     instead of as its own count - a card for a derived count does, because
+     "40" on its own says nothing about what the 40 were built from. #}
+  <p class="small">
+    {% if stan_html %}{{ stan_html }}{% else %}{{ m.state }}{% endif %}
+    {% if m.warn %}<span class="badge warn">{{ m.warn }}</span>{% endif %}
+  </p>
+  {% if m.failed_note or m.failed_reasons %}
+  <p class="small err">
+{{ tr("Ostatnia próba nie powiodła się") }}{% if m.failed_at %} ({{ m.failed_at }}){% endif %}:
+    {{ m.failed_note }}
+  </p>
+  {% endif %}
+  <details class="help"><summary>{{ tr("co to jest") }}</summary>
+    <p>{{ m.desc }}</p>
+    <p class="muted">{{ m.estimate }}</p>
+    {% if m.failed_reasons %}
+    <p class="muted" style="margin-bottom:0">{{ tr("sprawdzone pliki PDF — żaden się nie nadał:") }}</p>
+    <ul>{% for reason in m.failed_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if m.failed_run_id %}
+    <p><a href="/importy/{{ m.failed_run_id }}">{{ tr("raport z tej próby →") }}</a></p>
+    {% endif %}
+  </details>
+  <div class="row-actions">
+    {% if caller %}{{ caller() }}{% else %}{{ akcja(m, nav, request) }}{% endif %}
+  </div>
+</div>
+{% endmacro %}

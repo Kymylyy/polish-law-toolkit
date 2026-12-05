@@ -1,0 +1,923 @@
+:root {
+  --bg: #fbfaf7; --panel: #ffffff; --ink: #1c1a17; --muted: #6b665e;
+  --line: #e2ded6; --accent: #7a2e2e; --accent-soft: #f3e9e6; --mark: #fdf0a8;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* The document-kind colours (`kinds.KINDS`): urzedowy (ok), biezacy
+     (muted, reuses --muted); a module that adds a kind brings its own. */
+  --ok: #2e7d32; --warn: #b3261e;
+  /* The text colour on an accent-filled button: white on the dark accents of
+     the light theme, dark on the pale ones of the dark theme (white on
+     #d99a8f is about 2:1). */
+  --on-accent: #fff;
+}
+/* Dark follows the system unless the reader chose a theme with the switch in
+   the header, which puts `data-theme` on <html> (`base.html`): "light" holds
+   the light colours against a dark system, "dark" brings these against a light one. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14130f; --panel: #1c1a17; --ink: #e9e5dc; --muted: #9c968b;
+    --line: #322e28; --accent: #d99a8f; --accent-soft: #2a211f; --mark: #5d5220;
+    --ok: #7fca8f; --warn: #e57373; --on-accent: #14130f;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14130f; --panel: #1c1a17; --ink: #e9e5dc; --muted: #9c968b;
+  --line: #322e28; --accent: #d99a8f; --accent-soft: #2a211f; --mark: #5d5220;
+  --ok: #7fca8f; --warn: #e57373; --on-accent: #14130f;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+a { color: var(--accent); text-decoration: none; }
+/* Where the keyboard is: the browser's default ring is lost on several of the
+   dark panels below. */
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible,
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--panel); padding: .4rem .8rem; z-index: 20; }
+.skip:focus { left: .5rem; top: .5rem; }
+/* A phone: the header is five rows tall, and sticking it to the top left a
+   fraction of the screen for the page; wide tables scroll instead of pushing
+   the page sideways. */
+@media (max-width: 720px) {
+  header.top { position: static; }
+  table { display: block; overflow-x: auto; }
+  /* The menu's links wrap as whole links: "Szukaj w treści" broken into a
+     word per line made the header five rows of fragments. */
+  header.top nav { flex-wrap: wrap; gap: .25rem .9rem; }
+  header.top nav a { white-space: nowrap; }
+}
+a:hover { text-decoration: underline; }
+header.top {
+  border-bottom: 1px solid var(--line); background: var(--panel);
+  position: sticky; top: 0; z-index: 10;
+}
+header.top .inner {
+  max-width: 1180px; margin: 0 auto; padding: .7rem 1.2rem;
+  display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap;
+}
+header.top .brand { font-weight: 700; letter-spacing: .02em; }
+/* The commit the code comes from: the last item of the footer, small and in a monospaced
+   face; in the header it read as an unexplained code beside the menu. */
+footer.prawa .srv-version { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85em; opacity: .7; }
+header.top nav { flex-wrap: wrap; gap: .25rem .9rem; }
+  header.top nav a { white-space: nowrap; }
+}
+a:hover { text-decoration: underline; }
+header.top {
+  border-bottom: 1px solid var(--line); background: var(--panel);
+  position: sticky; top: 0; z-index: 10;
+}
+header.top .inner {
+  max-width: 1180px; margin: 0 auto; padding: .7rem 1.2rem;
+  display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap;
+}
+header.top .brand { font-weight: 700; letter-spacing: .02em; }
+/* The commit the code comes from: the last item of the header row, in the flow, so
+   it wraps with the rest instead of floating over the menu when the row is narrow.
+   It takes the free space on its left; beside the account form, which already does,
+   it just follows it. */
+header.top .srv-version {
+  margin-left: auto; font-size: .72rem; opacity: .55;
+  font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--muted, inherit);
+}
+header.top form.konto ~ .srv-version { margin-left: .6rem; }
+header.top nav { display: flex; gap: 1rem; font-size: .9rem; }
+/* The signed-in account is not navigation: it is pushed to the right end of the
+   row and set off by a rule, so it does not read as one more menu entry. */
+header.top form.konto { margin: 0 0 0 auto; padding-left: 1rem; border-left: 1px solid var(--line); font-size: .85rem; }
+/* The two areas.  Each tints the accent while you are in it - and the accent
+   is what links, the active tab and the area switch are drawn in, so the
+   whole page reads as one place or the other. */
+header.top nav.areas { gap: .4rem; }
+header.top nav.areas a {
+  padding: .1rem .7rem; border-radius: 999px; border: 1px solid var(--line);
+}
+header.top nav.areas a.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+header.top nav.areas .badge { margin-left: .35rem; }
+/* The second row of the header: the areas that share a pill.  It wears the tint of the area the
+   page is in (`body.obszar-<key>`), so the underline tells which text kind a page is about. */
+/* A direct child of the header, not of `.inner`, so it needs the column of
+   `.inner` spelled out: without it the row started at the window's left edge
+   instead of under the menu above. */
+header.top nav.subareas { display: flex; flex-wrap: wrap; gap: 0 1.2rem; font-size: .9rem;
+                          max-width: 1180px; margin: 0 auto; padding: 0 1.2rem; box-sizing: border-box; }
+header.top .inner + nav.subareas { margin-top: 0; }
+header.top nav.subareas a { padding: .35rem 0; border-bottom: 3px solid transparent; color: var(--muted, #777); text-decoration: none; }
+header.top nav.subareas a.on { border-bottom-color: var(--accent); color: inherit; font-weight: 600; }
+/* The accents of the areas come from the modules that declare them
+   (`Module.areas`), written out below the stylesheet; the core names none. */
+header.top details.tools { position: relative; }
+header.top details.tools > summary { cursor: pointer; list-style: none; }
+header.top details.tools > summary::-webkit-details-marker { display: none; }
+header.top details.tools > summary::after { content: " ▾"; font-size: .8em; }
+header.top details.tools.on > summary { color: var(--accent); font-weight: 700; }
+header.top details.tools .menu {
+  position: absolute; right: 0; top: 1.6rem; z-index: 20; min-width: 15rem;
+  display: flex; flex-direction: column; gap: 0; padding: .3rem 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18);
+}
+header.top details.tools .menu a { padding: .4rem .9rem; }
+header.top details.tools .menu a:hover, header.top details.tools .menu a.on { background: var(--accent-soft); }
+@media (max-width: 640px) {
+  header.top nav { flex-wrap: wrap; gap: .5rem 1rem; }
+  header.top details.tools .menu { right: auto; left: 0; }
+}
+.obszar-przejscie {
+  margin-left: auto; white-space: nowrap; font-size: .85rem;
+  border: 1px dashed var(--line); border-radius: 999px; padding: .1rem .7rem;
+}
+
+/* --- the act's own navigation -------------------------------------------
+   A second header row, present on every act page, so the same five views are
+   one click away wherever you are.  Each link already carries the date being
+   read; see `Nav` in app.py. */
+.actbar { border-bottom: 1px solid var(--line); background: var(--panel); }
+/* Not `.inner`: this sits inside `header.top`, and `header.top .inner` is the
+   more specific selector, so it would win every property they share. */
+.actbar .bar {
+  max-width: 1180px; margin: 0 auto; padding: .35rem 1.2rem .5rem;
+  display: flex; gap: 1.2rem; align-items: center;
+  /* Deliberately not `wrap`: a wrapping flex container moves an item to the
+     next line rather than shrinking it, so the title would push the tabs down
+     a row instead of truncating.  Wrapping comes back below 720px, where the
+     sidebar is no longer sticky and a second row costs nothing. */
+  flex-wrap: wrap;
+}
+/* The bar must stay one row wherever the sidebar is sticky, because the
+   sticky offset below is a fixed height and a wrapped second row would slide
+   the sidebar underneath it.  So the title - which the <h1> repeats in full -
+   is the part that gives way: it truncates, then disappears entirely. */
+.actbar .who { display: flex; gap: .6rem; align-items: baseline;
+               flex: 1 1 auto; min-width: 0; }
+.actbar .addr { font-weight: 700; font-size: .9rem; white-space: nowrap;
+                /* Never shrinks: with `min-width: 0` on `.who` the label was
+                   squeezed below its own text and painted over the tabs. */
+                flex: 0 0 auto; }
+/* `min-width: 0` is what actually lets it shrink: a flex item defaults to
+   `min-width: auto`, so without this the title holds its full width and
+   pushes the tabs onto a second row. */
+.actbar .title { font-size: .82rem; overflow: hidden; min-width: 0;
+                 flex: 0 1 auto; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1300px) { .actbar .title { display: none; } }
+/* Six tabs, named for what they hold rather than by their old numbers, need
+   more room than the bar always has.  `flex-shrink: 0` (not `0 1 auto` as
+   `.who` uses) is deliberate: with both items allowed to shrink, the flex
+   algorithm compresses them in proportion to their own size, so the wide
+   tabs strip absorbed part of the squeeze too - and since the tab links
+   can't wrap or truncate, that compression became invisible overflow-x
+   scroll instead of visible shrinkage.  Fixed-size tabs force the title,
+   which can shrink and ellipsize on its own, to give way first. */
+.actbar .tabs { display: flex; gap: .15rem; flex: 0 1 auto; min-width: 0;
+                margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+/* Narrow and unobtrusive rather than hidden: once even the title is gone and
+   the tabs still don't fit (narrow windows, before the wrap breakpoint
+   below), this is the only hint that more is reachable by scrolling
+   sideways. */
+.actbar .tabs::-webkit-scrollbar { height: 4px; }
+.actbar .tabs::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+/* Same breakpoint as `.actbar .title` above: once the title is gone, nothing
+   is left to justify forcing the address and the six tabs onto one row, so
+   they wrap instead of scrolling.  Wrapping is safe here even where the
+   sidebar is still sticky, because the sticky offset below is measured from
+   the header's real height, not assumed. */
+@media (max-width: 1300px) {
+  .actbar .tabs { margin-left: 0; justify-content: flex-start; }
+}
+/* On a phone the tabs take the whole row and wrap within it.  At their
+   natural width (`flex: 0 0 auto`, which a wide window needs) they ran off
+   the screen and dragged the whole page sideways with them.  After the rule
+   above, which it must override. */
+@media (max-width: 720px) {
+  .actbar .tabs { flex: 1 1 100%; max-width: 100%; }
+}
+.actbar .tabs a {
+  font-size: .88rem; padding: .25rem .5rem; border-radius: 6px;
+  border: 1px solid transparent; display: inline-flex; gap: .35rem;
+  align-items: center; white-space: nowrap;
+}
+.actbar .tabs a:hover { background: var(--accent-soft); text-decoration: none; }
+.actbar .tabs a.on {
+  background: var(--accent-soft); border-color: var(--line); font-weight: 700;
+}
+.actbar .tabs .badge { padding: 0 .3rem; font-size: .68rem; }
+/* A view with nothing behind it yet.  Same box as a tab so the row does not
+   jump when it fills, but plainly not a link. */
+.actbar .tabs .off {
+  font-size: .88rem; padding: .25rem .6rem; border-radius: 6px;
+  border: 1px solid transparent; display: inline-flex; align-items: center;
+  white-space: nowrap; color: var(--muted); opacity: .55; cursor: help;
+}
+/* The second row of the act bar: the five review queues, grouped by kind,
+   shown only while one of them (or `/przeglad` itself) is the active view -
+   so they cost the same click they always did without crowding the five
+   top-level tabs. */
+.actbar .bar.sub { padding-top: 0; padding-bottom: .4rem; }
+.actbar .bar.sub .who { flex: 0 0 auto; }
+/* The review's own tabs.  Same look as the act bar's tabs, laid out as a row
+   of their own beneath the version bar. */
+.review-tabs { display: flex; gap: .3rem; flex-wrap: wrap; margin: .8rem 0 .4rem; }
+.review-tabs a {
+  font-size: .9rem; padding: .3rem .7rem; border-radius: 6px;
+  border: 1px solid var(--line); display: inline-flex; gap: .4rem;
+  align-items: center; white-space: nowrap; background: var(--panel);
+}
+.review-tabs a.on { background: var(--accent-soft); font-weight: 700; }
+/* The "Zadania" area's tab bar: each tab says in a few words what it answers, so a newcomer
+   picks the right one without opening all four. */
+.zadania-tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin: .4rem 0 1rem; }
+.zadania-tabs a, .zadania-tabs .here {
+  display: flex; flex-direction: column; padding: .4rem .8rem; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel); min-width: 9rem;
+}
+.zadania-tabs a:hover { text-decoration: none; background: var(--accent-soft); }
+.zadania-tabs .here { background: var(--accent-soft); border-color: var(--accent); }
+.zadania-tabs .hint { font-size: .8rem; color: var(--muted); font-weight: 400; }
+/* The opening of every page of the area: one plain sentence of what the program does by itself
+   and what the person may do.  Labels such as "Tu ustawisz" read as a form, not as a program. */
+.lead { font-size: 1.05rem; max-width: 46rem; margin: .2rem 0 1.4rem; line-height: 1.5; }
+/* The queue drawn like a browser's downloads: a card per job, the running one outlined, with its
+   bar; an icon column, the words, the actions on the right. */
+.kolejka-sekcja { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  margin: 1.4rem 0 .5rem; font-weight: 600; }
+.kolejka-sekcja:first-of-type { margin-top: .4rem; }
+.praca { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1.1rem;
+  margin: 0 0 .6rem; display: grid; grid-template-columns: 2rem 1fr auto; gap: .2rem 1rem; align-items: start; }
+.praca.teraz { border-color: var(--accent); }
+.praca .ikona { font-size: 1.3rem; line-height: 1.5rem; text-align: center; }
+.praca h3 { margin: 0; font-size: 1.02rem; }
+.praca .opis { margin: .15rem 0 .3rem; }
+.praca .kto { font-size: .85rem; color: var(--muted); margin-top: .3rem; }
+.praca .akcje { display: flex; gap: .6rem; align-items: center; white-space: nowrap; }
+.praca .akcje form { margin: 0; }
+.pasek-pracy { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: .35rem 0 .25rem; max-width: 30rem; }
+.pasek-pracy i { display: block; height: 100%; background: var(--accent); }
+/* "Rytm i limity": a card per kind of work - title and when it starts on top, the words, the
+   dates, the buttons - in place of a five-column table nobody could read on a phone. */
+.praca-rytm { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: .9rem 1.1rem; margin: 0 0 .7rem; max-width: 62rem; }
+.praca-rytm .gora { display: flex; gap: .4rem 1rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.praca-rytm h3 { margin: 0; font-size: 1.02rem; }
+.praca-rytm .kiedy { font-size: .9rem; color: var(--muted); }
+.praca-rytm .opis-pracy { margin: .3rem 0 .5rem; color: var(--muted); font-size: .92rem; }
+.praca-rytm .termin { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; margin: .3rem 0 .6rem; font-size: .92rem; }
+.praca-rytm .termin dt { color: var(--muted); }
+.praca-rytm .termin dd { margin: 0; }
+.praca-rytm .akcje-rytm { display: flex; gap: .5rem .9rem; flex-wrap: wrap; align-items: center; }
+.praca-rytm .akcje-rytm form { margin: 0; }
+.praca-rytm .rytm-edycja { margin-top: .6rem; }
+.praca-rytm .rytm-edycja form { margin-top: .4rem; max-width: 20rem; }
+.praca-grupa { margin: 0 0 .6rem; }
+.praca-grupa > summary { padding: .5rem .2rem; cursor: pointer; }
+.zrobione { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.zrobione li { display: grid; grid-template-columns: 1.2rem 7rem 1fr auto; gap: .6rem; padding: .55rem 1rem;
+  border-bottom: 1px solid var(--line); align-items: baseline; }
+.zrobione li:last-child { border-bottom: 0; }
+.zrobione .czas { color: var(--muted); font-size: .9rem; }
+@media (max-width: 640px) {
+  .praca { grid-template-columns: 1.6rem 1fr; }
+  .praca .akcje { grid-column: 2; }
+  .zrobione li { grid-template-columns: 1.2rem 1fr; }
+  .zrobione li .czas, .zrobione li > a { grid-column: 2; }
+}
+.legenda-kto { font-size: .85rem; color: var(--muted); display: flex; gap: .3rem 1.4rem; flex-wrap: wrap; margin: .2rem 0 1rem; max-width: 70rem; }
+.ustawienia-grupy { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; align-items: start; }
+.ustawienia-grupy fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem .6rem; margin: 0; min-width: 0; }
+.ustawienia-grupy select { max-width: 100%; }
+.ustawienia-grupy legend { font-weight: 700; padding: 0 .3rem; }
+.ustawienia-grupy p { margin: .4rem 0; }
+/* The kontrola summary's three counts, each the way onto its tab of /roznice. */
+.wynik-kafle { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1rem 0 0; }
+.wynik-kafle .kafel {
+  flex: 1 1 10rem; display: flex; flex-direction: column; gap: .1rem;
+  padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--ink);
+}
+.wynik-kafle .kafel:hover { text-decoration: none; background: var(--accent-soft); }
+.wynik-kafle .liczba { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.wynik-kafle .etykieta { font-size: .9rem; color: var(--muted); }
+.wynik-kafle .kafel.warn { border-color: var(--warn); }
+.wynik-kafle .kafel.warn .liczba { color: var(--warn); }
+.checks-group { margin: .9rem 0 .2rem; font-size: .95rem; }
+.checks-group:first-child { margin-top: 0; }
+.review-tabs a:hover { text-decoration: none; background: var(--accent-soft); }
+/* Separates one group of tabs from the next.  A rule rather than a caption:
+   the tab names say which is which, and the words cost a fifth of the bar. */
+.actbar .tabs .tab-group {
+  align-self: stretch; width: 0; flex: 0 0 auto; cursor: help;
+  margin: .15rem .35rem; border-left: 1px solid var(--line);
+}
+main { max-width: 1180px; margin: 0 auto; padding: 1.6rem 1.2rem 5rem; }
+h1 { font-size: 1.5rem; line-height: 1.3; margin: 0 0 .4rem; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .6rem; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.mono { font-family: var(--mono); font-size: .85em; }
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 1rem 1.2rem;
+}
+.grid { display: grid; grid-template-columns: 320px 1fr; gap: 1.6rem; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+/* A grid item is as wide as its widest content unless told otherwise: one
+   wide table in the main column (the act's references) widened the whole
+   one-column grid on a phone, side panels with it. */
+.grid > * { min-width: 0; }
+/* What this act is missing, on every page of it.  A third header row, and like
+   the status strip it is only rendered when there is something to say - which
+   is the whole difference between a warning and furniture. */
+.kompletnosc { border-bottom: 1px solid var(--line); background: var(--panel); }
+.kompletnosc.blocking { background: color-mix(in srgb, #b3261e 7%, var(--panel)); }
+.kompletnosc .bar {
+  max-width: 1180px; margin: 0 auto; padding: .3rem 1.2rem;
+  display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+  font-size: .8rem;
+}
+.kompletnosc .mark { font-weight: 700; cursor: help; }
+.kompletnosc.blocking .mark { color: #b3261e; }
+.kompletnosc .what { font-weight: 700; }
+/* One palette for the severity vocabulary, wherever a gap is rendered: the
+   act list's freshness cell shows the same `completeness.Gap`s this bar does,
+   and two copies of these colours would drift. */
+.kompletnosc .gap, .odswiezenie .gap {
+  padding: .05rem .4rem; border-radius: 5px; border: 1px solid var(--line);
+  cursor: help; white-space: nowrap;
+}
+.kompletnosc .gap.brak, .odswiezenie .gap.brak { color: #b3261e; border-color: color-mix(in srgb, #b3261e 35%, var(--line)); }
+.kompletnosc .gap.nieaktualne, .odswiezenie .gap.nieaktualne { color: #8a6d1f; }
+.kompletnosc .gap.uwaga, .odswiezenie .gap.uwaga { color: var(--muted); }
+.kompletnosc form { display: inline; }
+/* Deliberately not `.badge.warn`: that is red, and it would paint an amber
+   `nieaktualne` signal as a blocking one. */
+.odswiezenie { display: flex; flex-wrap: wrap; gap: .25rem; font-size: .78rem;
+               margin-top: .2rem; }
+
+/* What is running, on every page.  Only rendered when there is something to
+   say, which is why the sticky offset below cannot be a fixed height any more. */
+.statusbar { border-bottom: 1px solid var(--line); background: var(--accent-soft); }
+.statusbar .bar {
+  max-width: 1180px; margin: 0 auto; padding: .3rem 1.2rem;
+  display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;
+  font-size: .8rem;
+}
+.statusbar .chip { display: inline-flex; gap: .35rem; align-items: baseline;
+                   white-space: nowrap; }
+/* A running job's chip names the job, its module and where it is; on one
+   unbreakable line that was wider than a phone and every page scrolled
+   sideways with it.  After the rule above, which it must override. */
+@media (max-width: 720px) {
+  .statusbar .chip { white-space: normal; flex-wrap: wrap; }
+}
+/* Clears the header rows: the site bar, the act bar, and the status strip when
+   it is there.  A variable rather than a fixed height because the strip comes
+   and goes, and a stale offset slides the sidebar under the header. */
+:root { --header-h: 6.6rem; }
+.sticky { position: sticky; top: var(--header-h);
+          max-height: calc(100vh - var(--header-h) - 1.4rem); overflow: auto; }
+form.search { display: flex; gap: .5rem; flex-wrap: wrap; }
+/* Every field that takes typing, not only text and search: a password, a
+   number, a date or an input with no type at all (the token in the model's
+   settings, a project number) used to keep the browser's own grey box,
+   white even in the dark theme.  `max-width` keeps a field with a large `size`
+   inside a phone's screen instead of pushing the page sideways. */
+input:not([type]), input[type=text], input[type=search], input[type=password],
+input[type=number], input[type=date], input[type=url], input[type=email], select {
+  font: inherit; padding: .45rem .6rem; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--bg); color: var(--ink); min-width: 12rem;
+  max-width: 100%;
+}
+input[type=number], input[type=date] { min-width: 0; }
+/* The browser draws the date picker's icon and the scrollbars from this. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+button {
+  font: inherit; padding: .45rem .9rem; border: 1px solid var(--accent);
+  border-radius: 7px; background: var(--accent); color: var(--on-accent); cursor: pointer;
+}
+button.ghost { background: transparent; color: var(--accent); }
+button.small { padding: .25rem .55rem; font-size: .78rem; }
+button.warn { background: #b3261e; border-color: #b3261e; color: #fff; }
+.row-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+/* One document's kind, drawn the same way everywhere it appears - the header
+   chip on a review page, a row's own marker in a list, the legend that
+   explains both.  Colour carries the kind; the glyph and label repeat it for
+   anyone who cannot rely on colour alone. */
+.kind { display: inline-flex; gap: .3rem; align-items: baseline;
+        font-weight: 600; white-space: nowrap; cursor: help; }
+.kind-urzedowy   { color: var(--ok); }
+.kind-biezacy    { color: var(--muted); font-weight: 400; }
+/* An announced text of that kind we have not fetched yet - same kind, paler,
+   so "this exists" and "we hold it" stay visually distinct. */
+.kind.brak { opacity: .55; font-weight: 400; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; margin: .5rem 0 1rem; }
+/* A long explanation, collapsed by default so the page reads as its
+   headings and numbers first - the prose is one click away, not in the way. */
+details.narzedzia { margin: .4rem 0; padding: .45rem .8rem; }
+details.narzedzia > summary { cursor: pointer; }
+details.narzedzia > summary .small { margin-left: .6rem; }
+details.narzedzia[open] > summary { margin-bottom: .5rem; }
+details.help { margin: .5rem 0; }
+details.help > summary { cursor: pointer; color: var(--accent); font-size: .85rem; }
+details.help > summary::marker { color: var(--muted); }
+details.help p, details.help ul { font-size: .85rem; color: var(--muted); margin: .4rem 0; }
+/* The state-and-actions page (`/stan`): one artefact per item, grouped by
+   what a section costs - three columns wide where there is room, one where
+   there is not. */
+.stan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
+@media (max-width: 1000px) { .stan { grid-template-columns: 1fr; } }
+.stan-group h2 { margin: 0 0 .6rem; font-size: 1rem; }
+.stan-item { padding: .7rem 0; border-top: 1px solid var(--line); }
+.stan-item:first-of-type { border-top: 0; padding-top: 0; }
+.stan-item h3 { margin: 0 0 .2rem; font-size: .95rem; }
+/* The act-wide cards ("Cały akt naraz") lead the fetching section rather than
+   trailing it: they were a footer because neither belongs to one rodzaj, and
+   a reader took that to mean they were an afterthought. */
+.stan-group + .stan-group { margin-top: .6rem; }
+/* What a section costs, beside its heading and on every per-row button. */
+.legenda-akcji { display: flex; gap: .9rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
+.legenda-akcji span { cursor: help; }
+/* Every gap `completeness.assess` found, in full - the strip above shows four
+   and a "+N". */
+ul.braki { list-style: none; padding: 0; margin: 0; }
+ul.braki li { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap;
+              padding: .45rem 0; border-bottom: 1px solid var(--line); }
+ul.braki li:last-child { border-bottom: 0; }
+button[disabled] { opacity: .55; cursor: not-allowed; }
+.ok-mark { color: #2e7d32; font-weight: 700; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+mark { background: var(--mark); color: inherit; padding: 0 .1em; }
+.badge {
+  display: inline-block; font-size: .72rem; text-transform: uppercase;
+  letter-spacing: .06em; padding: .12rem .45rem; border-radius: 4px;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line);
+}
+.crumbs { font-size: .85rem; color: var(--muted); margin-bottom: .8rem; }
+.crumbs a { color: var(--muted); }
+
+/* --- the act text itself ------------------------------------------------ */
+.unit { margin: .55rem 0; }
+.unit > .u-head { font-weight: 700; }
+.unit.article > .u-head { display: block; margin-top: 1.4rem; font-size: 1.02rem; }
+/* A long act is one page of hundreds of thousands of pixels (the CIT act: 2.4 MB of
+   HTML, 312 000 px on a desktop, twice that on a phone).  The browser skips layout
+   and paint of the articles that are off screen, so scrolling it stays light; the
+   text is all in the page, so search in the page, anchors and print work as before. */
+.unit.article { content-visibility: auto; contain-intrinsic-size: auto 9rem; }
+.unit.chapter > .u-head, .unit.division > .u-head, .unit.book > .u-head,
+.unit.part > .u-head, .unit.title > .u-head, .unit.subdivision > .u-head {
+  display: block; margin: 2rem 0 .6rem; text-align: center;
+  font-variant: small-caps; letter-spacing: .04em;
+}
+.unit .kids { margin-left: 1.5rem; }
+/* Ordinary text never carries a line break of its own - one only ever appears
+   where a quotation of another act's wording, or an annex's table, was kept
+   verbatim - so preserving it here is safe everywhere. */
+.u-text { display: inline; white-space: pre-wrap; }
+/* Annexes are tables kept verbatim, so their line breaks carry the columns. */
+.unit.annex .u-text, .annex-body { font-size: .9rem; }
+/* A fraction formula, typeset the way the PDF prints it: numerator over a
+   rule (the border under it), denominator below, both centred. */
+.frac { display: inline-block; vertical-align: middle; text-align: center;
+        margin: 0 .2em; font-size: .92em; }
+.frac .frac-num, .frac .frac-den { display: block; padding: 0 .25em; }
+.frac .frac-num { border-bottom: 1px solid currentColor; }
+/* A formula KaTeX has drawn keeps the size of the sentence around it. */
+.tex .katex { font-size: 1.05em; }
+.annex-box { border-top: 1px solid var(--line); padding: .6rem 0; }
+.annex-box > summary { font-weight: 700; }
+.annex-box .annex-body { margin-top: .6rem; overflow-x: auto; }
+.act-text { max-width: 46rem; }
+
+/* --- verification report ------------------------------------------------ */
+.check { display: flex; flex-wrap: wrap; gap: .6rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.check:last-child { border-bottom: 0; }
+.check .mark { flex: 0 0 1.2rem; font-weight: 700; }
+.check.ok   .mark { color: #2e7d32; }
+.check.warn .mark { color: #b3261e; }
+/* Could not be asked: neither a pass nor a failure. */
+.check.na .mark, .check.na .what, .check.na .detail { color: var(--muted); }
+/* Failed, and somebody has been through it.  A third state, because a check
+   that stays red after it has been settled teaches the reader to ignore the
+   colour - and then the twenty that matter are ignored with it. */
+.check.seen .mark { color: #8a6d1f; }
+.check.seen .what { color: var(--muted); }
+/* A finding nobody computed.  Blue rather than red because it is not a verdict
+   on this version: it settles nothing, it is left out of the version's own
+   result and of "do przejrzenia", and it can be wrong in ways our own checks
+   cannot be.  Red here would teach the reader that the model's word and ours
+   carry the same weight. */
+.check.soft .mark { color: #1a5fb4; }
+/* The mark every BETA feature carries.  Not a colour of danger: it says the
+   thing is an experiment whose answers may be wrong, which is a different
+   warning from "this import has a problem". */
+.beta { display: inline-block; font-size: .6em; font-weight: 700; letter-spacing: .06em;
+        padding: .05rem .4rem; border-radius: .6rem; vertical-align: middle;
+        color: #1a5fb4; border: 1px solid currentColor; }
+.strona-wraz { display: flex; gap: 1.2rem; flex-wrap: wrap; align-items: flex-start; }
+.strona-wraz > * { flex: 1 1 22rem; min-width: 0; }
+/* Findings of the visual check on the page view: stroke says how much to believe it. */
+.znal { fill: transparent; stroke-width: 1.4; }
+.znal-potwierdzone { fill: rgba(179,38,30,.18); stroke: #b3261e; stroke-width: 2.2; }
+.znal-mocne { fill: rgba(179,38,30,.12); stroke: #b3261e; }
+.znal-wskazowka { fill: rgba(196,125,14,.10); stroke: #c47d0e; stroke-dasharray: 4 2; }
+.znal-poprawione { fill: rgba(30,90,170,.08); stroke: #1e5aaa; stroke-dasharray: 1 2; }
+.znal-wyjasnione { fill: rgba(90,120,90,.08); stroke: #5a785a; stroke-dasharray: 2 3; }
+.znal-informacja { fill: transparent; stroke: #8a8f98; stroke-dasharray: 1 3; }
+.znal-tusz { fill: rgba(179,38,30,.10); stroke: #b3261e; stroke-dasharray: 3 2; }
+.znal-naglowek { font-size: .95em; margin: .8rem 0 .2rem; }
+/* The same levels as a badge in a list: the colour of the box on the page. */
+.znal-odznaka { white-space: nowrap; }
+.znal-odznaka.znal-potwierdzone, .znal-odznaka.znal-mocne { color: #b3261e; border-color: currentColor; }
+.znal-odznaka.znal-wskazowka { color: #c47d0e; border-color: currentColor; }
+.znal-odznaka.znal-tusz { color: #b3261e; border-color: currentColor; }
+/* A visual finding's card: the page cropped around it beside what the OCR read. */
+.wizualna-para { margin-bottom: .6rem; }
+.wycinek { display: block; width: 100%; max-height: 18rem; border: 1px solid var(--line);
+           background: #fff; }
+.wycinek rect.znal { stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.ocr-blok { white-space: pre-wrap; font-size: .82rem; line-height: 1.45; padding: .5rem .6rem;
+            background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+            max-height: 18rem; overflow: auto; }
+.ocr-blok mark { background: var(--mark); color: inherit; font-weight: 700; }
+.znal-odznaka.znal-poprawione { color: #1e5aaa; border-color: currentColor; }
+.znal-odznaka.znal-wyjasnione { color: #5a785a; border-color: currentColor; }
+.legenda { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .8rem; margin: .5rem 0 0; }
+.legenda dd { margin: 0; }
+.wyniki-wizualne td { vertical-align: top; }
+.znalezisko-strony { margin: 0 0 .6rem; }
+.znalezisko-strony .strony-pary { font-size: .85em; margin-top: .15rem; }
+.znal-naglowek.znal-potwierdzone, .znal-naglowek.znal-mocne { color: #b3261e; }
+.znal-naglowek.znal-wskazowka { color: #c47d0e; }
+.znal-naglowek.znal-poprawione { color: #1e5aaa; }
+.znal-naglowek.znal-wyjasnione { color: #5a785a; }
+.check .what a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--line); }
+.check .what a:hover { border-bottom-color: currentColor; }
+/* The verdict form sits on its own line under the finding, like the check's
+   own "szczegóły" - never squeezed in beside the detail text. */
+.check form.check-link { display: flex; gap: .4rem; align-items: center;
+                         flex-wrap: wrap; margin-top: .25rem; }
+.check .what { flex: 0 0 12rem; }
+.check .detail { flex: 1 1 auto; color: var(--muted); }
+/* A check's own "szczegóły" link or expansion drops to its own line, clear
+   of the mark/label/detail row above it. */
+.check .check-link, .check .check-details { flex-basis: 100%; margin-left: 1.8rem; }
+.check .check-details ul { margin: .3rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+.badge.ok   { color: #2e7d32; }
+.badge.warn { color: #b3261e; }
+.badge.after { color: #9a6700; }
+/* The row of figures on the pages of the modules that keep a queue: one look for all of them. */
+.kafle { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; margin: 0 0 1.2rem; }
+.kafle .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; }
+.kafle .tile b { display: block; font-size: 1.5rem; line-height: 1.2; }
+.kafle .tile span { font-size: .78rem; color: var(--muted); }
+.kafle .tile.warn { border-color: var(--warn); }
+.kafle .tile.warn b { color: var(--warn); }
+.plan-stan { margin: 0 0 .6rem; }
+/* The way a kind of work starts (`plans.spec.MODE_LABELS`): one look on every page. */
+.badge.tryb { text-transform: uppercase; letter-spacing: .03em; font-size: .7rem; }
+
+/* --- reviewing a difference ---------------------------------------------- */
+.diff-card { margin-bottom: .9rem; }
+.diff-head { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap;
+             margin-bottom: .6rem; }
+.diff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+/* A third column, where a model has proposed a reading too.  A modifier
+   rather than a change to the rule above, which the import review also uses. */
+.diff-cols.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1100px) { .diff-cols.three { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 780px) { .diff-cols, .diff-cols.three { grid-template-columns: 1fr; } }
+/* Who said this, in one quiet line under whatever they said. */
+.source { margin: .4rem 0 0; border-top: 1px dotted var(--rule, #d8d8d8); padding-top: .3rem; }
+.ok-text { color: #1a7f37; }
+.warn-text { color: #9a6700; }
+.col-head { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em;
+            color: var(--muted); margin-bottom: .2rem; }
+.diff-text { white-space: pre-wrap; font-size: .9rem; padding: .4rem .6rem;
+             border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+.diff-text.del { background: color-mix(in srgb, #b3261e 8%, transparent); }
+.diff-text.ins { background: color-mix(in srgb, #2e7d32 8%, transparent); }
+/* The parent unit rendered whole, as the text page itself renders it - not a
+   flat transcript, so no `pre-wrap` here. */
+.diff-unit { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px;
+             overflow-x: auto; }
+.diff-unit .unit:first-child { margin-top: 0; }
+/* The PDF lines either side of a numbering break, in file order.  Wide by
+   nature - five columns, one of them a whole line of statute - so it scrolls
+   in its own box rather than pushing the page sideways.  The header line is
+   the one being explained, so it is the one marked. */
+.line-window { display: block; overflow-x: auto; white-space: nowrap; }
+.line-window td, .line-window th { padding: .15rem .5rem; }
+/* The row a table is currently about - the rendition being read, among the
+   act's others.  Same idiom as `.unit.here` in the reading view. */
+tbody tr.here { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+tbody tr.here td:first-child { border-left: 3px solid var(--accent); }
+.line-window tr.here { background: var(--accent-soft, rgba(179, 38, 30, .08)); }
+.line-window tr.here td { font-weight: 600; }
+/* Both panes of a difference's evidence are capped to the same height, so the
+   two readings sit beside each other and one card stays about one screen -
+   there are twenty-five of them on a page, all open. */
+.diff-pane { max-height: 26rem; overflow: auto; }
+/* A grid child does not shrink below its content unless told to, and one
+   unbroken line of statute would otherwise push its column past 1fr and stop
+   the two sides being comparable. */
+.diff-cols > * { min-width: 0; }
+/* Unlike the numbering view's, this window is read down the page beside a tree
+   that wraps - so it wraps too rather than scrolling sideways. */
+.line-window.wrap, .line-window.wrap td { white-space: normal; }
+.line-window.wrap td:last-child { min-width: 12rem; }
+/* Lines the program kept in this provision are told apart by a bar, not by a
+   tint: a tint read as "look here" and drew the eye to the lines that stayed,
+   away from the one the card is about. */
+.line-window tr.in-unit td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--muted) 55%, transparent); }
+.line-window tr.here td { background: var(--mark); font-weight: 600; }
+/* A line that reached no unit is, often enough, the finding itself - so it is
+   shown, and shown as what it is. */
+.line-window tr.orphan td { font-style: italic; }
+/* Not `flagged`: red there means a difference nobody has approved.  This says
+   only "this is the provision the card is about". */
+.unit.here { background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 6px; }
+.unit.here > .u-head { border-left: 3px solid var(--accent); padding-left: .4rem; }
+.diff-say { margin: 0 0 .6rem; font-size: .9rem; }
+.diff-say del, .diff-text del { background: color-mix(in srgb, #b3261e 16%, transparent);
+                                text-decoration: line-through; text-decoration-color: #b3261e; }
+.diff-say ins, .diff-text ins { background: color-mix(in srgb, #2e7d32 16%, transparent);
+                                text-decoration: none; }
+.diff-say span { display: inline; }
+/* What the kind is and where it comes from, printed - a tooltip needs a mouse
+   and does not survive into an exported file. */
+.diff-what { margin: 0 0 .6rem; }
+.swatch.here { background: var(--mark); padding: 0 .35em; border-radius: 3px; }
+.here-flag { font-weight: 700; color: var(--accent); white-space: nowrap; }
+.gap-note { margin: .5rem 0 0; padding: .35rem .6rem; border-left: 3px solid var(--mark);
+            background: color-mix(in srgb, var(--mark) 35%, transparent); }
+.card-help { margin: .4rem 0 0; }
+.obraz-strony .wycinek-jpg { display: block; margin-top: .4rem; }
+.obraz-strony img { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+/* The export is a file somebody prints; a capped pane would cut the evidence
+   off without saying so. */
+@media print { .diff-pane { max-height: none; overflow: visible; } }
+.ctx > summary { cursor: pointer; color: var(--accent); }
+.pdf-frame { width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--line);
+             border-radius: 6px; background: #fff; }
+
+/* What the parser did around a provision: the role column names it, and never
+   wraps mid-phrase. */
+.line-flags td:nth-child(3) { white-space: nowrap; color: var(--muted); }
+
+/* --- the act over time --------------------------------------------------- */
+.version-bar { margin: 0 0 1.2rem; padding: .6rem .9rem; }
+.version-bar input[type=date] { min-width: 9rem; }
+.diff-text del { background: color-mix(in srgb, #b3261e 16%, transparent);
+                 text-decoration: line-through; text-decoration-color: #b3261e; }
+.diff-text ins { background: color-mix(in srgb, #2e7d32 16%, transparent);
+                 text-decoration: none; }
+
+/* A provision whose differences nobody has approved yet. */
+.attn { color: #b3261e; text-decoration: none; font-weight: 700; margin-left: .25rem; }
+/* Whether this is the same provision as the one it succeeded is a further
+   question - not the PDF, but the pairing itself. */
+.attn.ident { color: #1a5aa8; }
+.unit.flagged > .u-head { border-left: 3px solid #b3261e; padding-left: .4rem; }
+/* A quiet way into one provision's history - visible on demand, not by
+   default, so it does not compete with the text for attention. */
+.hist-link { opacity: .3; text-decoration: none; margin-left: .15rem; font-size: .85em; }
+.u-head:hover .hist-link, .hist-link:focus { opacity: .6; }
+.hist-link:hover { opacity: 1; }
+/* The way into the correction editor, kept as quiet as the history link and
+   for the same reason: it is an action on every provision in the act, and a
+   control repeated four thousand times down a reading view is furniture. */
+.fix-link { opacity: .3; text-decoration: none; margin-left: .15rem; font-size: .85em; }
+.u-head:hover .fix-link, .fix-link:focus { opacity: .6; }
+.fix-link:hover { opacity: 1; }
+/* A provision somebody put their hand to.  Not red like `.attn`: those three
+   marks are open questions, and this one is an answer already given. */
+.attn.fix { color: #5b6b3a; }
+/* The correction editor.  One open question at a time, under the line it is
+   about, so the table above it stays the table the reviewer already reads on
+   every difference card.
+
+   Wider than the page column: the file's lines and the tree they made are read
+   side by side, and at half of 1180px each the citation column wrapped into a
+   tower and the text into three words a row.  The grid breaks out of `main`
+   the way a full-bleed figure does, and stacks below the width where two
+   readable columns stop fitting. */
+.poprawka-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+                 gap: 1.2rem; width: min(96vw, 1600px); position: relative;
+                 left: 50%; transform: translateX(-50%); }
+@media (max-width: 1000px) {
+  .poprawka-cols { grid-template-columns: minmax(0, 1fr); width: auto;
+                   left: auto; transform: none; }
+}
+/* As tall as the window, not the 26rem a difference card caps itself at -
+   there is one of these on the page, not twenty-five. */
+.poprawka .diff-pane,
+.poprawka .lines-pane { max-height: calc(100vh - var(--header-h) - 4rem); overflow: auto; }
+.poprawka .line-window td.where { white-space: nowrap; }
+.poprawka .line-window tr { scroll-margin-top: 6rem; }
+.poprawka tr.fixed td { background: var(--accent-soft); }
+.poprawka tr.furniture td { color: var(--muted); }
+.poprawka tr.open td { padding: .6rem .5rem 1rem; background: var(--panel);
+                       border-bottom: 2px solid var(--accent); }
+.poprawka .tag { display: inline-block; font-size: .72rem; padding: 0 .35rem;
+                 border-radius: 4px; border: 1px solid var(--line);
+                 color: var(--muted); white-space: nowrap; font-family: var(--mono); }
+.poprawka .tag.otwiera { color: var(--accent); border-color: var(--accent); }
+.poprawka .tag.poprawiony { color: #5b6b3a; border-color: #5b6b3a; }
+.poprawka .tag.nowa, .poprawka .tag.zmieniona { color: var(--ok); border-color: var(--ok); }
+.poprawka .tag.usunieta { color: var(--warn); border-color: var(--warn);
+                          text-decoration: line-through; }
+.poprawka .legenda { margin: .1rem 0 .4rem; display: flex; gap: .3rem .9rem;
+                     flex-wrap: wrap; align-items: center; }
+.poprawka .sw { display: inline-block; width: .9rem; height: .9rem;
+                border: 1px solid var(--line); vertical-align: -.1rem; }
+.poprawka .sw-here { background: var(--mark); }
+.poprawka .sw-fixed { background: var(--accent-soft); }
+.poprawka .sw-furniture { background: var(--bg); }
+.poprawka form.szukaj { margin: .4rem 0 .8rem; }
+.poprawka form.szukaj input[type=search] { flex: 1 1 22rem; max-width: 36rem; }
+.poprawka ul.found { list-style: none; padding: 0; margin: .3rem 0 0; }
+.poprawka ul.found li { margin: .15rem 0; }
+.poprawka .zapisano { border-left: 4px solid var(--ok); margin: .6rem 0; }
+.poprawka .zapisano p { margin: .2rem 0; }
+/* A line with a wording correction: the file's words dimmed, the correction under them. */
+.poprawka .line-window .was { color: var(--muted); text-decoration: line-through; display: block; }
+.poprawka .line-window .now { display: block; margin-top: .15rem; }
+.poprawka tr.saved-line td { border-left: 4px solid var(--ok); background: var(--panel); }
+.poprawka tr.saved-line p { margin: .2rem 0; }
+/* The three steps from a press to the stored text. */
+.poprawka ol.kroki { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; padding: .6rem 1rem;
+                     margin: .6rem 0 1rem; list-style: none; counter-reset: krok;
+                     background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.poprawka ol.kroki li { counter-increment: krok; font-size: .9rem; }
+.poprawka ol.kroki li::before { content: counter(krok); display: inline-block; width: 1.4rem;
+                                height: 1.4rem; line-height: 1.4rem; text-align: center;
+                                border-radius: 50%; margin-right: .35rem; font-size: .8rem;
+                                border: 1px solid var(--line); color: var(--muted); }
+.poprawka ol.kroki li.done::before { content: "✓"; color: var(--ok); border-color: var(--ok); }
+.poprawka ol.kroki li.todo::before { color: #fff; background: var(--accent); border-color: var(--accent); }
+.poprawka form.inline { display: inline; }
+/* The open line's question. */
+.poprawka .fix-panel { white-space: normal; }
+.poprawka .fix-what { margin: 0 0 .5rem; }
+.poprawka .podpowiedz { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+                        padding: .5rem .7rem; margin: .4rem 0 .6rem; border-radius: 8px;
+                        background: var(--accent-soft); }
+.poprawka .pytanie { margin: .5rem 0 .2rem; }
+.poprawka details.fix-opt { border: 1px solid var(--line); border-radius: 8px;
+                            padding: .35rem .7rem; margin: .3rem 0; }
+.poprawka details.fix-opt > summary { cursor: pointer; font-weight: 600; }
+.poprawka details.fix-opt[open] { border-color: var(--accent); }
+.poprawka details.fix-opt p { margin: .3rem 0; }
+.poprawka .fix-row { display: flex; gap: .4rem; align-items: center;
+                     flex-wrap: wrap; margin: .3rem 0; }
+.poprawka .fix-row input.wide { flex: 1 1 100%; }
+.poprawka .fix-row input.uwaga { min-width: 10rem; flex: 1 1 12rem; font-size: .85rem; }
+/* The tree as the system holds it, each part correctable where it stands. */
+.poprawka .slot { margin: .1rem 0; }
+.poprawka .slot.outro { margin-top: .3rem; }
+.poprawka .slot-name { font-size: .72rem; color: var(--muted); font-family: var(--mono);
+                       margin-right: .3rem; }
+.poprawka details.slot-edit { display: inline; }
+.poprawka details.slot-edit > summary { display: inline; cursor: pointer; font-size: .78rem;
+                                        color: var(--accent); opacity: .55; list-style: none; }
+.poprawka details.slot-edit > summary::-webkit-details-marker { display: none; }
+.poprawka .slot:hover details.slot-edit > summary,
+.poprawka details.slot-edit[open] > summary { opacity: 1; }
+.poprawka details.slot-edit[open] { display: block; margin: .3rem 0 .6rem; padding: .5rem;
+                                    border: 1px solid var(--accent); border-radius: 8px; }
+.poprawka .podglad .unit.zmiana-new,
+.poprawka .podglad .unit.zmiana-changed { background: color-mix(in srgb, var(--ok) 8%, transparent);
+                                          border-radius: 6px; }
+.poprawka .podglad { border: 1px dashed var(--ok); border-radius: 8px; padding: .3rem .6rem; }
+.toc { list-style: none; padding-left: 0; margin: 0; font-size: .9rem; }
+.toc ul { list-style: none; padding-left: .9rem; }
+.toc li { margin: .18rem 0; }
+details > summary { cursor: pointer; }
+.footnotes { font-size: .85rem; color: var(--muted); }
+.footnotes li { margin-bottom: .4rem; }
+.stat-row { display: flex; gap: 1.4rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); }
+
+/* --- paging and filtering a long list ------------------------------------ */
+.pager { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;
+         padding: .5rem .8rem; margin: 1rem 0; border: 1px solid var(--line);
+         border-radius: 8px; background: var(--panel); }
+.pager .sizes, .pager .steps { white-space: nowrap; }
+/* A filter in force, and the × that drops it. */
+.filters { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.filters .badge a { margin-left: .3rem; font-weight: 700; text-decoration: none; }
+a.on { font-weight: 700; text-decoration: underline; }
+
+/* A wording edited as whole text: it replaces the provision entirely, so it
+   needs room to look like one. */
+textarea.wording { width: 100%; font: inherit; line-height: 1.5;
+                   padding: .5rem .7rem; border: 1px solid var(--line);
+                   border-radius: 7px; background: var(--bg); color: var(--ink); }
+/* `/objasnienia`: a glossary of every table's first column, kept narrow so
+   the explanation - the point of the page - gets the width. */
+.glossary table { margin-bottom: 1.4rem; }
+.glossary td:first-child { width: 12rem; font-size: .85rem; }
+/* Which world a version belongs to: the published act, or what the program
+   made of it.  They look alike on screen and are not alike at all. */
+.badge.official { color: #2e7d32; }
+.badge.derived  { color: #8a6d1f; }
+.err { border-left: 3px solid var(--accent); padding-left: .8rem; }
+/* The card at the top of the page (`_komunikaty.html`): one look for what the
+   last press refused, warned about, did or only wants to say. */
+.komunikat { max-width: 1180px; margin: .8rem auto 0; padding: .55rem .9rem; font-size: .92rem;
+  border: 1px solid var(--line); border-left-width: 5px; border-radius: 6px; background: var(--panel); }
+.komunikat-blad { border-color: var(--warn); font-weight: 600; }
+.komunikat-ostrzezenie { border-color: #b8860b; }
+.komunikat-zapisano { border-color: var(--ok); }
+.komunikat-info { border-color: var(--accent); }
+/* Copyright strip: quiet, at the end of every interface page. */
+footer.prawa { max-width: 1180px; margin: 2rem auto 0; padding: 1rem 1.2rem 1.5rem;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
+
+
+/* The answer "does it run by itself" (`_plan.html`, `automat`): one line, same on every page. */
+.panel.automat { border-left: 4px solid var(--muted, #888); }
+.panel.automat.ok { border-left-color: var(--ok); }
+.panel.automat.stop { border-left-color: var(--warn); }
+.panel.automat.paused { border-left-color: var(--warn); }
+
+/* The five steps of a text (`_etapy.html`): glyph and word, so the colour is not the only signal. */
+.etapy { display: inline-flex; flex-wrap: wrap; gap: .15rem .6rem; }
+.etap { white-space: nowrap; }
+.etap .glif { margin-right: .2rem; }
+.etap.done .glif { color: var(--ok); }
+.etap.error .glif, .etap.human .glif { color: var(--warn); }
+.etap.todo, .etap.na { opacity: .6; }
+.etapy-lejek { margin: .2rem 0 .6rem; }
+
+/* "Who moves a text to this step" (`_automaty.html`): the badge says who; shape and word, not colour alone. */
+.driver { display: inline-block; font: 600 .68rem/1 system-ui, sans-serif; letter-spacing: .04em; padding: .15rem .4rem;
+  border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; }
+.driver-auto { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); border-color: transparent; }
+.driver-after { background: var(--panel, rgba(128,128,128,.12)); }
+.driver-you { color: var(--accent); }
+.driver-button { color: #a06e00; border-color: #c98a00; }
+.driver-na { border-style: dashed; color: var(--muted); }
+table.automaty { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+table.automaty th, table.automaty td { text-align: left; vertical-align: top; padding: .6rem .7rem; border-bottom: 1px solid var(--line); }
+table.automaty td.na { opacity: .55; }
+.etapy-karty { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; margin-top: .8rem; }
+.etap-karta { display: flex; flex-direction: column; gap: .3rem; margin: 0; }
+.etap-karta.na { border-style: dashed; opacity: .6; }
+.etap-karta .liczba { font: 1.4rem ui-monospace, Menlo, monospace; }
+/* The path of a text through the five steps, as five boxes in a row with arrows between them:
+   the colour of the top edge says who moves the text on (green the program by itself, grey right
+   after the step before, amber only on a click, accent a person), so the answer to "does it run
+   by itself" is seen before anything is read. */
+.sciezka { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .9rem; margin: .6rem 0 0; }
+.sciezka .krok { position: relative; border: 1px solid var(--line); border-top: 4px solid var(--line);
+  border-radius: 8px; padding: .45rem .6rem; background: var(--panel); font-size: .88rem; }
+.sciezka .krok:not(:last-child)::after { content: "→"; position: absolute; right: -.85rem; top: 40%;
+  color: var(--muted); font-size: .9rem; }
+.sciezka .krok .nazwa { font-weight: 700; display: block; }
+.sciezka .krok .co { display: block; margin: .2rem 0; }
+.sciezka .krok.auto { border-top-color: var(--ok); }
+.sciezka .krok.after { border-top-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.sciezka .krok.button { border-top-color: #c98a00; }
+.sciezka .krok.you { border-top-color: var(--accent); }
+.sciezka .krok.na { border-style: dashed; opacity: .5; }
+.sciezka .krok.stoi { border-color: var(--warn); }
+.sciezka .krok .liczba { font: 1.3rem ui-monospace, Menlo, monospace; display: block; }
+@media (max-width: 760px) {
+  .sciezka { grid-template-columns: 1fr; gap: .4rem; }
+  .sciezka .krok:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -.75rem; }
+}
+.legenda-kto .driver { margin-right: .25rem; }
+.decyzja-karty { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .8rem; }
+.decyzja-karty .panel.wybrane { border: 2px solid var(--accent); }
+.header-automaty { font-size: .85rem; padding: .15rem .6rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+
+/* Przycisk wyglądający jak odnośnik: „Wyloguj” w menu głównym. */
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit;
+           text-decoration: underline; cursor: pointer; }
+
+/* The "Tekst aktu" strip of the tekst-ujednolicony area (`_wersja_u.html`):
+   the act's source texts on one line, the one on screen filled in. */
+.tekst-aktu{margin:0 0 .8rem;min-width:0;max-width:100%}
+.version-bar.obszar-u-wersja{min-width:0;max-width:100%}
+/* The axis is longer than the page for an act with many consolidated texts.  It
+   scrolls on its own (never the page), and a small script opens it scrolled to
+   the right end, where the newest texts are; the arrows are for readers without
+   a horizontal wheel. */
+.tekst-aktu .ta-wrap{display:flex;align-items:flex-start;gap:.3rem;min-width:0}
+.tekst-aktu .ta-wrap .ta-axis{flex:1 1 auto;min-width:0;scroll-behavior:smooth}
+.tekst-aktu .ta-arrow{flex:0 0 auto;padding:.1rem .5rem;margin-top:-.1rem}
+.tekst-aktu .ta-arrow[hidden]{display:inline-block;visibility:hidden}
+.tekst-aktu .ta-head{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap;margin-bottom:.3rem}
+.tekst-aktu .ta-axis{display:flex;align-items:flex-start;overflow-x:auto;padding:.2rem 0 .5rem}
+.tekst-aktu .ta-node{flex:0 0 auto;min-width:96px;padding:0 .2rem;text-decoration:none;color:inherit}
+.tekst-aktu .ta-dot{display:block;width:14px;height:14px;border-radius:50%;border:2px solid var(--accent, #1f4e8c);margin-bottom:.3rem;background:transparent}
+.tekst-aktu .ta-node.on .ta-dot{background:var(--accent, #1f4e8c);box-shadow:0 0 0 4px rgba(31,78,140,.18)}
+.tekst-aktu .ta-lbl{display:block;font-weight:600;font-size:.85rem;line-height:1.25}
+.tekst-aktu .ta-dt{display:block;font-size:.76rem;opacity:.7}
+.tekst-aktu .ta-seg{flex:1 0 24px;min-width:24px;border-top:2px solid var(--accent, #1f4e8c);margin-top:6px}
+.tekst-aktu .ta-now{padding:.5rem .7rem;border-left:4px solid var(--accent, #1f4e8c);background:rgba(31,78,140,.08);border-radius:4px}
+.tekst-aktu .ta-foot{margin:.4rem 0 0}

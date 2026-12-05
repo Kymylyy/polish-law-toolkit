@@ -1,0 +1,27 @@
+{# The bottom of the queue page: the work the program repeats by itself, folded.  The same plans
+   as on `/harmonogram`, read-only here and said in words - "sama, w swoim rytmie", "pracuje
+   teraz" - rather than the AUTO/RĘCZNE badges of the rhythm's own tab. #}
+{% if plany %}
+<details style="margin:1.4rem 0 0" {% if plany | selectattr('state', 'in', ['running', 'paused']) | list %}open{% endif %}>
+  <summary><strong>{{ tr("Co rusza samo i kiedy") }}</strong> <span class="small muted">{{ tr("— prace, które program powtarza bez Twojego udziału") }}</span></summary>
+  <table class="small">
+    <thead><tr><th>{{ tr("Praca") }}</th><th>{{ tr("Kiedy rusza") }}</th><th>{{ tr("Teraz") }}</th><th>{{ tr("Ostatnio") }}</th><th>{{ tr("Następnie") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for p in plany %}
+      <tr>
+        <td><strong>{{ p.title }}</strong></td>
+        <td>{% if p.mode == 'auto' %}{{ tr("sama, w swoim rytmie") }}{% elif p.mode == 'after' %}{{ tr("zaraz po innej pracy") }}{% else %}{{ tr("gdy klikniesz") }}{% endif %}</td>
+        <td>{% if p.state == 'running' %}<span class="ok-text">{{ tr("pracuje") }}</span>{% if p.run_id %} · <a href="/importy/{{ p.run_id }}">{{ tr("zobacz") }}</a>{% endif %}
+          {% elif p.state == 'paused' %}<span class="warn-text">{{ tr("wstrzymana") }}</span>
+          {% elif p.state == 'off' %}{{ tr("wyłączona") }}
+{% elif p.state == 'waits' %}{{ tr("czeka") }}{% if p.why %} <span class="muted">({{ p.why }})</span>{% endif %}
+          {% elif p.state %}{{ tr("gotowa") }}{% else %}—{% endif %}</td>
+        <td class="muted">{{ p.last }}</td>
+        <td class="muted">{{ p.next or '—' }}</td>
+        <td style="white-space:nowrap"><a href="/harmonogram#plan-{{ p.key | replace('.', '-') }}">{{ tr("zmień rytm") }}</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}

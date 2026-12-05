@@ -1,0 +1,51 @@
+{# Where the reader is in a filtered list, and the way onward.
+
+   Every link goes through `nav.url`, which already carries the viewing date, so
+   paging cannot silently drop it - and the caller passes `pager_args` holding
+   whatever filters the page is under, so paging cannot drop those either.
+
+   Expects: `page` (a `Page`), `pager_path`, and `pager_args`. #}
+{# The chosen page size rides along with every step, or paging to page 2
+   would silently put the reader back on the default. #}
+{% set args = dict(pager_args | default({}), na_stronie=page.size) %}
+<div class="pager">
+  <span class="small muted">
+    {% if page.total %}
+{{ tr("%(first_row)s–%(last_row)s z %(total)s · strona %(number)s z %(pages)s", first_row=page.first_row, last_row=page.last_row, total=page.total, number=page.number, pages=page.pages) }}
+{% else %}
+{{ tr("nic nie pasuje do tych filtrów") }}
+{% endif %}
+  </span>
+
+  <span style="flex:1"></span>
+
+  <span class="small sizes">
+{{ tr("na stronie:") }}
+{% for size in page.sizes %}
+      {% if size == page.size %}
+        <strong>{{ size }}</strong>
+      {% else %}
+        <a href="{{ nav.url(pager_path, **dict(args, na_stronie=size, strona=1)) }}">{{ size }}</a>
+      {% endif %}
+      {%- if not loop.last %} · {% endif %}
+    {% endfor %}
+  </span>
+
+  {% if page.pages > 1 %}
+  <span class="small steps">
+    {% if page.has_previous %}
+      <a href="{{ nav.url(pager_path, **dict(args, strona=1)) }}" title="{{ tr("pierwsza strona") }}">«</a>
+      <a href="{{ nav.url(pager_path, **dict(args, strona=page.number - 1)) }}">{{ tr("← poprzednia") }}</a>
+    {% else %}
+      <span class="muted">{{ tr("« ← poprzednia") }}</span>
+    {% endif %}
+    ·
+    {% if page.has_next %}
+      <a href="{{ nav.url(pager_path, **dict(args, strona=page.number + 1)) }}">{{ tr("następna →") }}</a>
+      <a href="{{ nav.url(pager_path, **dict(args, strona=page.pages)) }}" title="{{ tr("ostatnia strona") }}">»</a>
+    {% else %}
+      <span class="muted">{{ tr("następna → »") }}</span>
+    {% endif %}
+  </span>
+  {% endif %}
+</div>

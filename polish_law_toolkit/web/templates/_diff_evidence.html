@@ -1,0 +1,106 @@
+{# The two readings of one passage, side by side: the PDF lines as the file
+   holds them, and the provision the parser made of them.
+
+   This is the card's evidence, so it is open - not folded away under a
+   summary.  The pair of one-line quotations it replaced could say *what*
+   differed and never *where*, which is the question a reviewer actually has.
+
+   The left column is in file order, across unit boundaries, and includes
+   lines that reached no unit at all.  That last part is the point: a dropped
+   `Oddział` heading whose title was glued onto the article above it is
+   invisible in any view assembled out of units, and it is the explanation. #}
+{% import "_units.html" as units %}
+
+{% macro cols(d, ctx, nav, here_id, path) %}
+{% set target = target_ordinal(d, ctx.window) %}
+{% set direction = direction_of(d.kind) %}
+<div class="diff-cols evidence">
+  <div>
+    <div class="col-head">{{ tr("Tak jest w PDF-ie — wiersze wokół różnicy, w kolejności pliku") }}</div>
+    {% if ctx.window %}
+    <p class="small muted" style="margin:.2rem 0 .4rem">
+      <span class="swatch here">{{ tr("żółty") }}</span> {{ tr("— wiersz, którego dotyczy uwaga. Pasek z lewej — wiersze, które program zapisał w przepisie, o którym mowa. Kolumna „zapisany w” mówi, do którego przepisu trafił wiersz albo dlaczego został pominięty.") }}
+</p>
+    <div class="diff-pane">
+      <table class="small line-window wrap">
+        <thead><tr><th>#</th><th>s.</th><th>{{ tr("zapisany w") }}</th><th>{{ tr("treść") }}</th></tr></thead>
+        <tbody>
+          {% for w in ctx.window %}
+          {% if w.gap %}
+          <tr class="gap"><td class="mono muted">…</td><td colspan="3" class="muted">{{ tr("[… pominięto %(w)s …]", w=plural(w.gap, 'wiersz', 'wiersze', 'wierszy')) }}</td></tr>
+          {% else %}
+          <tr class="{{ 'in-unit ' if w.in_unit }}{{ 'here ' if target is not none and w.ordinal == target }}{{ 'orphan' if not w.unit }}">
+            <td class="mono muted">{{ w.ordinal + 1 }}</td>
+            <td class="mono muted">{{ w.page }}</td>
+            <td class="mono">{% if w.unit %}<a href="{{ nav.url('/unit/' ~ w.unit['path']) }}">{{ w.unit['citation'] }}</a>{% else %}<span class="muted">{{ tr("pominięty: %(w)s", w=role_names.get(w.role, w.role)) }}</span>{% endif %}</td>
+            <td>{{ w.text }}{% if target is not none and w.ordinal == target %} <span class="here-flag">{{ tr("◄ tu") }}</span>{% endif %}</td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    {# No stored lines: an act imported before they were kept, or a difference
+       filed against no unit.  `source_text` has nowhere else to appear on the
+       card once the quotation columns are gone, so it appears here. #}
+    <p class="small muted" style="margin:.2rem 0 .4rem">
+{{ tr("Brak zapisanych wierszy źródłowych — akt zaimportowany przed ich zapisywaniem. Zaimportuj go ponownie, żeby zobaczyć otoczenie w pliku.") }}
+</p>
+    <div class="diff-text del">{{ d.source_text or '(brak)' }}</div>
+    {% endif %}
+  </div>
+  <div>
+    {% if ctx.container and ctx.container.node %}
+    <div class="col-head">{{ tr("Tak zapisał to program — %(w)s", w=ctx.container.node['citation']) }}</div>
+    <div class="diff-pane diff-unit">
+      {{ units.render(ctx.container.node, nav, here=here_id,
+                      highlight=mark_target(d, ctx.unit)) }}
+    </div>
+    {% elif ctx.container and ctx.container.too_big %}
+    <div class="col-head">{{ tr("Tak zapisał to program") }}</div>
+    <p class="small muted">
+{{ tr("Przepis nadrzędny ma %(w)s — za dużo, żeby pokazać go tutaj w całości.", w=plural(ctx.container.too_big, 'część', 'części', 'części')) }}
+{% if path %}<a href="{{ nav.url('/unit/' ~ path) }}">{{ tr("otwórz go osobno →") }}</a>{% endif %}
+    </p>
+    {% set ol = ctx.container.outline %}
+    {% if ol %}
+    <p class="small" style="margin:.4rem 0 .2rem">
+      <strong>{{ ol.root['citation'] }}</strong> {{ tr("— %(w)s. Jego bezpośrednie części", w=ol.root['label']) }}{% if ctx.here_child %} {{ tr("(różnica leży w zaznaczonej)") }}{% endif %}:</p>
+    <table class="small wrap line-window">
+      <tbody>
+        {% for c in ol.children %}
+        <tr{% if c.row['id'] == ctx.here_child %} style="background:var(--mark)"{% endif %}>
+          <td class="mono">{{ c.row['citation'] }}</td>
+          <td>{{ c.row['label'] }}</td>
+          <td class="muted">{% if c.parts %}{{ tr("%(parts)s cz.", parts=c.parts) }}{% endif %}</td>
+          <td><a href="{{ nav.url('/unit/' ~ c.row['path']) }}">{{ tr("otwórz →") }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if ol.more %}<p class="small muted">{{ tr("…i %(w)s dalej.", w=plural(ol.more, 'część', 'części', 'części')) }}</p>{% endif %}
+    {% endif %}
+    {% else %}
+    <div class="col-head">{{ tr("Tak zapisał to program") }}</div>
+    <div class="diff-text ins">{{ d.stored_text or '(brak)' }}</div>
+    {% endif %}
+    {# What the program left out is, by definition, not in its provision, so
+       nothing there can be marked.  What can be said is where it would have
+       stood: between the last line the program kept before it and the first
+       it kept after. #}
+    {% if direction == 'pdf_has' and target is not none %}
+    {% set near = gap_neighbours(ctx.window, target) %}
+    {% if near[0] or near[1] %}
+    <p class="small gap-note">
+      <strong>{{ tr("Tu brakuje tekstu z PDF-u") }}</strong> {{ tr("— stałby między:") }}
+{% if near[0] %}<br>{{ tr("przed:") }} <a class="mono" href="{{ nav.url('/unit/' ~ near[0].unit['path']) }}">{{ near[0].unit['citation'] }}</a>
+        <span class="muted">…{{ near[0].text[-90:] }}</span>{% endif %}
+      {% if near[1] %}<br>{{ tr("po:") }} <a class="mono" href="{{ nav.url('/unit/' ~ near[1].unit['path']) }}">{{ near[1].unit['citation'] }}</a>
+        <span class="muted">{{ near[1].text[:90] }}…</span>{% endif %}
+    </p>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}

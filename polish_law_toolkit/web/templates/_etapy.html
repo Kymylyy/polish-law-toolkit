@@ -1,0 +1,16 @@
+{# The path of a text through the application, drawn the same for every module
+   (`polish_law_toolkit.stages`): five steps in one fixed order, one glyph each, and one
+   line that says where it stands.  `flow` is one entry of `etapy_dla(kind, ids)`. #}
+{% macro etapy(flow) %}
+{% if flow %}
+<span class="etapy" title="{{ flow.summary.text }}{% if flow.summary.next %} — {{ flow.summary.next }}{% endif %}">
+  {% for s in flow.stages %}<span class="etap {{ s.state }}" title="{{ s.label }}: {{ stan_etapu[s.state] }}{% if s.detail %} ({{ s.detail }}){% endif %}{% if s.todo and s.state != 'done' %} — {{ s.todo }}{% endif %}"><span class="glif" aria-hidden="true">{{ glify[s.state] }}</span><span class="nazwa">{{ s.label }}</span></span>{% endfor %}
+</span>
+<div class="small muted">{{ flow.summary.text }}{% if flow.summary.next %} — {{ flow.summary.next }}{% endif %}</div>
+{% endif %}
+{% endmacro %}
+
+{# The same steps counted over a list: "Pobrany 120 z 140". #}
+{% macro lejek(kroki) %}
+<p class="small etapy-lejek">{% for k in kroki if k.of %}<span><strong>{{ k.label }}</strong> {{ k.done }} z {{ k.of }}</span>{{ ' → ' if not loop.last }}{% endfor %}</p>
+{% endmacro %}

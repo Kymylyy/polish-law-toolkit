@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+{% set base = nav.base %}
+{# A refusal is said next to the open line the reviewer typed into, not at the top. #}
+{% set komunikat_blad_lokalnie = open_line %}
+
+{# One frame of the file's lines, one of them open for correction, and beside
+   them the same fragment as the system holds it.
+
+   Built around what the reviewer sees rather than around what the parser does.
+   They arrive with a symptom - "lit. b is missing", "this is footer junk",
+   "the word is misspelt" - and the open line asks them which one it is, each
+   answer with one sentence of when to use it and the parser's own reading, or
+   the likeliest correction, already in the box.  What they say is recorded at
+   once and said back by name; the preview on the right is this fragment parsed
+   again with everything recorded so far; the stored text is rebuilt once, when
+   they are done, and the strip at the top says which of those three steps
+   they are on.
+
+   Every form carries the same hidden fields through `ukryte()`.  Two of the
+   three used to carry only some of them, and a correction made while reading
+   one edition was recorded against the default one. #}
+
+{% set serwer = tryb_ocen(request) == 'serwer' %}
+{% set powod = request.query_params.get('powod', '') %}
+{% set jednostka_q = request.query_params.get('jednostka', '') %}
+{% set retry = request.query_params.get('przycisk', '') %}
+{% set retry_value = request.query_params.get('wartosc', '') %}
+
+{% macro ukryte(line) %}
+  <input type="hidden" name="wiersz" value="{{ line.ordinal if line else -1 }}">
+  <input type="hidden" name="z" value="{{ z or '' }}">
+  <input type="hidden" name="odcisk" value="{{ odcisk or '' }}">
+  <input type="hidden" name="powod" value="{{ powod }}">
+  <input type="hidden" name="na" value="{{ request.query_params.get('na', '') }}">
+  <input type="hidden" name="wydanie" value="{{ request.query_params.get('wydanie', '') }}">
+  <input type="hidden" name="back" value="{{ here }}{{ '#w' ~ line.ordinal if line }}">
+{% endmacro %}
+
+{% macro line_url(ordinal) -%}
+{{ nav.url('/poprawka', jednostka=jednostka_q, wiersz=ordinal, z=z or '',
+           odcisk=odcisk or '', powod=powod, zakres=zakres or '') }}#w{{ ordinal }}
+{%- endmacro %}
+
+{% macro uwaga() %}
+  <input type="text" name="uwaga" class="uwaga" aria-label="{{ tr("uwaga (opcjonalnie) — dlaczego") }}" placeholder="{{ tr("uwaga (opcjonalnie) — dlaczego") }}" size="28">
+{% endmacro %}
+
+{% macro slot_box(node, slot, label, wording, named) %}
+<div class="slot {{ 'outro' if slot == 'outro' }}">
+  {% if named %}<span class="slot-name">{{ label }}</span>{% endif %}
+  <span class="u-text">{{ wording }}</span>
+  {% if serwer %}
+  <details class="slot-edit">
+    <summary title="{{ tr("wpisz poprawne brzmienie tego fragmentu przepisu") }}">{{ tr("✎ popraw tekst") }}</summary>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(open_line) }}
+      <input type="hidden" name="przycisk" value="brzmienie">
+      <input type="hidden" name="jednostka" value="{{ node['path'] }}">
+      <input type="hidden" name="slot" value="{{ slot }}">
+      <p class="small muted">
+{{ tr("%(w)s — %(w2)s, tak jak ma brzmieć. Używaj tylko wtedy, gdy nie wystarczą poprawki wierszy po lewej: różnica wobec PDF-u zostanie oznaczona jako poprawka ręczna.", w=label|capitalize, w2=node['citation']) }}
+</p>
+      <textarea name="wartosc" rows="4" class="wording">{{ wording }}</textarea>
+      <div class="fix-row">{{ uwaga() }}<button type="submit">{{ tr("Zapisz tekst") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# One provision as the system holds it, each of its texts correctable in
+   place.  The slot names are shown only where there is more than one slot to
+   tell apart: a leaf has its text and nothing else. #}
+{% macro system(node, open_unit) %}
+{% set first = first_line.get(node['id']) %}
+<div class="unit{{ ' here' if open_unit and node['id'] == open_unit['id'] }}" id="u-{{ node['path'] }}">
+  <span class="u-head">
+    {%- if first is not none %}<a href="{{ line_url(first) }}" title="{{ node['citation'] }} — pokaż jego wiersze w PDF">{{ marker(node) }}</a>
+    {%- else %}<span title="{{ node['citation'] }}">{{ marker(node) }}</span>{% endif %}
+    {%- if node['corrected'] %} <span class="attn fix" title="{{ tr("tekst tego przepisu wpisano ręcznie") }}">✍</span>{% endif %}
+    {%- if node['heading'] %} <span class="u-heading">{{ node['heading'] }}</span>{% endif %}
+  </span>
+  {% set many = node.children or node['intro_text'] or node['outro_text'] %}
+  {% if node['intro_text'] %}{{ slot_box(node, 'intro', 'wprowadzenie do wyliczenia', node['intro_text'], true) }}{% endif %}
+  {% if node['text'] %}{{ slot_box(node, 'text', 'treść', node['text'], many) }}{% endif %}
+  {% if node.children %}
+    <div class="kids">
+      {% for child in node.children %}{{ system(child, open_unit) }}{% endfor %}
+    </div>
+  {% endif %}
+  {% if node['outro_text'] %}{{ slot_box(node, 'outro', 'część wspólna', node['outro_text'], true) }}{% endif %}
+</div>
+{% endmacro %}
+
+{# What the parser did with a line, in one sentence a lawyer can read. #}
+{% macro co_zrobil(w) -%}
+  {%- if w.role == 'skipped' -%}
+{{ tr("Ten wiersz") }} <strong>{{ tr("pominięto poprawką") }}</strong> {{ tr("— nie wchodzi do tekstu żadnego przepisu.") }}
+{%- elif w.role in furniture -%}
+{{ tr("Program uznał go za") }} <strong>{{ role_taken_for.get(w.role, role_labels.get(w.role, w.role)) }}</strong> {{ tr("i nie wstawił do tekstu żadnego przepisu.") }}
+{%- elif w.opened -%}
+{{ tr("Program uznał, że ten wiersz") }} <strong>{{ tr("zaczyna %(w)s", w=w.opened|map(attribute='citation')|join(', ')) }}</strong>.
+  {%- elif w.unit and w.unit['unit_type'] == 'interlude' -%}
+{{ tr("Ten wiersz jest") }} <strong>{{ tr("wrzutką") }}</strong> — <strong>{{ w.unit['citation'] }}</strong>.
+  {%- elif w.unit -%}
+{{ tr("Program dołączył go do") }} <strong>{{ w.unit['citation'] }}</strong> {{ tr("jako dalszy ciąg tekstu.") }}
+{%- else -%}
+{{ tr("Ten wiersz") }} <strong>{{ tr("nie trafił do żadnego przepisu") }}</strong>.
+  {%- endif %}
+  {%- if w.intended %} {{ tr("Wcięcie wskazywało") }} <strong>{{ w.intended['citation'] }}</strong>{{ tr(", ale program dołączył go gdzie indziej.") }}{% endif %}
+{%- endmacro %}
+
+{# The open line: what the parser did, and the question "what is wrong with
+   it", with one answer per thing a reviewer comes here to say. #}
+{% macro panel(w) %}
+<div class="fix-panel">
+  {# Numbered from one, as a reader counts; the stored ordinal starts at zero. #}
+  <p class="fix-what"><strong>{{ tr("Wiersz %(w)s", w=w.ordinal + 1) }}</strong> (s. {{ w.page }}): {{ co_zrobil(w) }}</p>
+  {% if blad %}<p class="err">{{ blad }}</p>{% endif %}
+
+  {% if w.suggest and w.role not in furniture %}
+  <form method="post" action="{{ nav.url('/poprawka/zapisz') }}" class="podpowiedz">
+    {{ ukryte(w) }}
+    <input type="hidden" name="przycisk" value="zaczyna">
+    <input type="hidden" name="wartosc" value="{{ w.suggest }}">
+    <span>{{ tr("Wiersz zaczyna się od oznaczenia, którego program nie uznał za początek przepisu.") }}</span>
+    <button type="submit">{{ tr("Ten wiersz zaczyna %(suggest)s", suggest=w.suggest) }}</button>
+  </form>
+  {% endif %}
+
+  <p class="small muted pytanie">{{ tr("Co jest nie tak? Wybierz, co widzisz:") }}</p>
+
+  {% if w.role == 'skipped' %}
+  <p class="small">{{ tr("Żeby wiersz wrócił do tekstu, cofnij tę poprawkę na liście") }}
+<em>{{ tr("Poprawki w tym wydaniu") }}</em> {{ tr("po prawej.") }}</p>
+  {% elif w.role in furniture %}
+  <details class="fix-opt" open>
+    {# The accusative, as in "Program uznał go za …": the nominative table
+       gave "a nie pusty" for a blank line. #}
+    <summary>{{ tr("To jest tekst aktu, a nie %(w)s", w=role_taken_for.get(w.role, role_labels.get(w.role, w.role))) }}</summary>
+    <p class="small muted">{{ tr("Program rozpoznaje stopki, nagłówki stron i przypisy po miejscu na stronie i po tym, że się powtarzają — czasem łapie przy tym zdanie ustawy. Wiersz wejdzie do tekstu w tym miejscu, w którym stoi w pliku.") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="czytaj">{{ tr("Zapisz: to tekst aktu") }}</button>
+      </div>
+    </form>
+  </details>
+  {% else %}
+
+  <details class="fix-opt" {{ 'open' if retry == 'zaczyna' }}>
+    <summary>{% if w.opened %}{{ tr("Ten wiersz zaczyna inny przepis, niż odczytał program") }}{% else %}{{ tr("Tu zaczyna się nowy przepis, którego program nie zobaczył") }}{% endif %}</summary>
+    <p class="small muted">{{ tr("Np. w programie brakuje lit. b, a jej tekst dopisano do lit. a. Wpisz samo oznaczenie przepisu, który zaczyna ten wiersz: „lit. b”, „pkt 3”, „ust. 2a”, „art. 5”.") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        <input type="text" name="wartosc" size="14" aria-label="{{ tr("lit. b") }}" placeholder="{{ tr("lit. b") }}"
+               value="{{ retry_value if retry == 'zaczyna' else (w.suggest or w.opened_marker or '') }}">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="zaczyna">{{ tr("Zapisz") }}</button>
+      </div>
+    </form>
+  </details>
+
+  {% if w.opened %}
+  <details class="fix-opt" {{ 'open' if retry == 'nie-zaczyna' }}>
+    <summary>{{ tr("Ten wiersz nie zaczyna żadnego przepisu") }}</summary>
+    <p class="small muted">{{ tr("Program wziął coś w tekście (np. „2)” w środku zdania) za oznaczenie. %(w)s zniknie, a treść wiersza wejdzie do przepisu, który był przed nim.", w=w.opened|map(attribute='citation')|join(', ')) }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="nie-zaczyna">{{ tr("Zapisz: nie zaczyna przepisu") }}</button>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+
+  <details class="fix-opt" {{ 'open' if retry == 'nalezy-do' }}>
+    <summary>{{ tr("Ten tekst należy do innego przepisu") }}</summary>
+    <p class="small muted">{{ tr("Wiersz jest ciągiem dalszym, ale trafił nie tam, gdzie trzeba. Wskaż przepis, do którego należy.") }} <strong>{{ tr("Część wspólna") }}</strong> {{ tr("(tekst zamykający wyliczenie, np. „– w zakresie…”): wskaż przepis, którego wyliczenie ten tekst zamyka (np. pkt 2). Można wskazać tylko przepis, w którym ten wiersz stoi, albo przepis nadrzędny (np. ustęp, do którego należy punkt).") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        <input type="text" name="wartosc" list="cytaty" size="34" aria-label="{{ tr("art. 15 ust. 1za pkt 2") }}" placeholder="{{ tr("art. 15 ust. 1za pkt 2") }}"
+               value="{{ retry_value if retry == 'nalezy-do' else (w.unit['citation'] if w.unit else '') }}">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="nalezy-do">{{ tr("Zapisz") }}</button>
+      </div>
+    </form>
+    <datalist id="cytaty">{% for c in citations %}<option value="{{ c }}">{% endfor %}</datalist>
+  </details>
+
+  <details class="fix-opt" {{ 'open' if retry == 'wrzutka' }}>
+    <summary>{{ tr("To wrzutka w środku wyliczenia") }}</summary>
+    <p class="small muted">{{ tr("Tekst przerywa wyliczenie, a po nim wracają kolejne punkty (np. definicja „– zwane także środkami trwałymi;” między pkt 3 a pkt 4). Nie jest dalszym ciągiem punktu nad nim ani częścią wspólną, która zamyka całe wyliczenie — należy do przepisu, w którym stoi wyliczenie. Wskaż ten przepis (np. ust. 2); wiersz zostanie zapisany tam, gdzie stoi w pliku: po punkcie nad nim, przed następnym.") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        <input type="text" name="wartosc" list="cytaty" size="34" aria-label="{{ tr("art. 16a ust. 2") }}" placeholder="{{ tr("art. 16a ust. 2") }}"
+               value="{{ retry_value if retry == 'wrzutka' else (w.intended['citation'] if w.intended else '') }}">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="wrzutka">{{ tr("Zapisz") }}</button>
+      </div>
+    </form>
+  </details>
+
+  <details class="fix-opt" {{ 'open' if retry == 'brzmi' }}>
+    <summary>{{ tr("Tekst tego wiersza jest źle odczytany") }}</summary>
+    <p class="small muted">{{ tr("Literówka, źle podzielony wyraz, zniekształcone znaki. Plik zostaje, jak jest — program będzie czytał ten wiersz tak, jak go wpiszesz.") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        <input type="text" name="wartosc" class="wide" value="{{ retry_value if retry == 'brzmi' else w.text }}">
+      </div>
+      <div class="fix-row">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="brzmi">{{ tr("Zapisz") }}</button>
+      </div>
+    </form>
+  </details>
+
+  {% set title = w.role in ('heading', 'heading_title') %}
+  <details class="fix-opt" {{ 'open' if retry in ('tytul', 'tresc') }}>
+    <summary>{% if title %}{{ tr("To nie jest tytuł, tylko zwykły tekst przepisu") }}{% else %}{{ tr("To jest tytuł (np. rozdziału albo oddziału), a nie tekst przepisu") }}{% endif %}</summary>
+    <p class="small muted">{% if title %}{{ tr("Program wziął wiersz za nagłówek, bo stoi na środku albo jest pogrubiony. Wiersz wróci do tekstu przepisu.") }}{% else %}{{ tr("Tytuł, który nie jest wyśrodkowany, program dopisuje do poprzedniego przepisu. Wiersz „Rozdział 3a” albo „Oddział 2” rozpocznie nowy rozdział lub oddział; każdy inny wiersz stanie się tytułem bieżącego rozdziału lub oddziału.") }}{% endif %}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        {{ uwaga() }}
+        {% if title %}<button type="submit" name="przycisk" value="tresc">{{ tr("Zapisz: to zwykły tekst") }}</button>
+        {% else %}<button type="submit" name="przycisk" value="tytul">{{ tr("Zapisz: to tytuł") }}</button>{% endif %}
+      </div>
+    </form>
+  </details>
+
+  <details class="fix-opt" {{ 'open' if retry == 'pomin' }}>
+    <summary>{{ tr("Ten wiersz nie należy do tekstu aktu (stopka, numer strony, pieczęć)") }}</summary>
+    <p class="small muted">{{ tr("Wiersz zostanie pominięty: nie wejdzie do żadnego przepisu, a przepis, do którego trafił, straci te słowa.") }}</p>
+    <form method="post" action="{{ nav.url('/poprawka/zapisz') }}">
+      {{ ukryte(w) }}
+      <div class="fix-row">
+        {{ uwaga() }}
+        <button type="submit" name="przycisk" value="pomin">{{ tr("Zapisz: pomiń ten wiersz") }}</button>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+
+  <p class="small muted">{{ tr("Chodzi o tekst całego przepisu, a nie jednego wiersza? Popraw go po prawej, przy przepisie:") }} <em>{{ tr("✎ popraw tekst") }}</em>.</p>
+</div>
+{% endmacro %}
+
+{% block title %}{{ tr("Popraw odczyt — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+
+{% block content %}
+<div class="poprawka">
+<h1>{{ tr("Popraw odczyt") }}</h1>
+
+<p class="stat-row">
+  {{ act.display_address }} ·
+  {% if frame %}<strong>{{ frame['citation'] }}</strong> ·
+  {% elif lines %}{{ tr("wiersze poza przepisami ·") }}{% endif %}
+  {% if text['valid_from'] %}{{ tr("wersja od %(w)s", w=text['valid_from']) }}{% else %}{{ text['text_type_label'] or text['file_name'] }}{% endif %}
+</p>
+
+<form method="get" action="{{ nav.url('/poprawka') }}" class="search szukaj">
+  <input type="hidden" name="na" value="{{ request.query_params.get('na', '') }}">
+  <input type="hidden" name="wydanie" value="{{ request.query_params.get('wydanie', '') }}">
+  <input type="search" name="szukaj" value="{{ szukaj or '' }}" size="44"
+         aria-label="{{ tr("przepis (art. 15 ust. 1za) albo słowa z wiersza PDF") }}" placeholder="{{ tr("przepis (art. 15 ust. 1za) albo słowa z wiersza PDF") }}">
+  <button type="submit">{{ tr("Znajdź") }}</button>
+</form>
+{% if found and not found.unit %}
+  {% if found.lines|length > 1 %}
+  <div class="panel small">
+    <p>„{{ szukaj }}” — {{ plural(found.lines|length, 'wiersz', 'wiersze', 'wierszy') }}{% if found.more %} {{ tr("(pokazuję pierwsze; dopisz słowo, żeby zawęzić)") }}{% endif %}:</p>
+    <ul class="found">
+      {% for row in found.lines %}
+      <li><a href="{{ line_url(row['ordinal']) }}"><span class="mono muted">{{ row['ordinal'] + 1 }} · s. {{ row['page'] }}</span> {{ row['text'] }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% elif not found.lines %}
+  <p class="small err">{{ tr("Nie ma przepisu ani wiersza „%(szukaj)s” w tym wydaniu.", szukaj=szukaj) }}</p>
+  {% endif %}
+{% endif %}
+
+{# Said under the line when the press was about a line of this frame: the
+   page is scrolled to `#w<n>`, which put this banner above the screen and left
+   a reviewer with the same open form and no sign that anything had happened. #}
+{% set saved_fix = by_anchor.get(open_line.anchor) if open_line else none %}
+{% set saved_on_line = saved and saved_fix and saved_fix['id'] == saved['id'] %}
+{% if saved and not saved_on_line %}
+<div class="panel zapisano">
+  <p><strong>{{ tr("Zapisano.") }}</strong> {{ describe(read_row(saved)) }}</p>
+  <p class="small muted">
+{{ tr("Tekst w programie zmieni się dopiero po przebudowie (krok 3 poniżej). Do tego czasu skutek widać w podglądzie po prawej.") }}
+</p>
+  {% if serwer %}
+  <form method="post" action="{{ nav.url('/poprawka/cofnij') }}">
+    <input type="hidden" name="poprawka" value="{{ saved['id'] }}">
+    <input type="hidden" name="back" value="{{ here }}{{ '#w' ~ wiersz if wiersz is not none }}">
+    <button type="submit" class="ghost small">{{ tr("cofnij tę poprawkę") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+
+{# Three steps, said as three steps.  Recording and rebuilding are apart on
+   purpose (see `routes/corrections.py`), and until this strip existed nothing
+   on the page said that the stored text was still the old one. #}
+{% if corrections %}
+<ol class="kroki">
+  <li class="done">
+    <strong>{{ tr("Zapisane") }}</strong> {{ tr("— %(w)s w tym wydaniu", w=plural(corrections|length, 'poprawka', 'poprawki', 'poprawek')) }}{% if waiting %},
+    <span class="err">{{ tr("%(w)s na przebudowę", w=plural(waiting|length, 'czeka', 'czekają', 'czeka')) }}</span>{% endif %}
+  </li>
+  <li class="{{ 'done' if not waiting }}">
+    <strong>{{ tr("Podgląd") }}</strong> —
+    {% if waiting %}{{ tr("po prawej: „Po poprawkach”") }}{% else %}{{ tr("wszystkie poprawki są już w tekście") }}{% endif %}
+  </li>
+  <li class="{{ 'todo' if waiting else 'done' }}">
+    <strong>{{ tr("Przebudowa tekstu") }}</strong> —
+    {% if waiting and serwer %}
+    <form method="post" action="{{ nav.url('/poprawka/zastosuj') }}" class="inline"
+          onsubmit="return confirm('Wczytać ten plik jeszcze raz z poprawkami? Kontrole i różnice zostaną policzone od nowa; wersje zbudowane z tego tekstu trzeba będzie potem zbudować ponownie.');">
+      <input type="hidden" name="na" value="{{ request.query_params.get('na', '') }}">
+      <input type="hidden" name="wydanie" value="{{ request.query_params.get('wydanie', '') }}">
+      <input type="hidden" name="back" value="{{ here }}">
+      <button type="submit">{{ tr("Przebuduj tekst z poprawkami (%(w)s)", w=waiting|length) }}</button>
+    </form>
+    <span class="small muted">{{ tr("czyta ten jeden plik jeszcze raz, zwykle 1–3 minuty, nic nie jest pobierane") }}</span>
+    {% elif waiting %}{{ tr("czeka") }}{% else %}{{ tr("tekst w programie jest aktualny") }}{% endif %}
+  </li>
+</ol>
+{% if lapsed %}
+<div class="panel">
+  <p class="err small"><strong>{{ tr("%(w)s pasować", w=plural(lapsed|length, 'poprawka przestała', 'poprawki przestały', 'poprawek przestało')) }}</strong>
+{{ tr("do pliku — ostatnie czytanie nie znalazło miejsca, którego dotyczyły:") }}</p>
+  <ul class="small">
+    {% for row in lapsed %}<li><span class="mono">{{ row['citation'] or '—' }}</span> — {{ row['lapsed'] }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% else %}
+<details class="help small">
+  <summary>{{ tr("Jak działa poprawka odczytu") }}</summary>
+  <p>{{ tr("Kliknij") }} <em>{{ tr("popraw") }}</em> {{ tr("przy wierszu PDF, który program odczytał źle, i wybierz, co jest nie tak. Poprawka zapisuje się od razu, a jej skutek widać w podglądzie po prawej. Tekst w programie zmienia się dopiero po") }} <em>{{ tr("przebudowie") }}</em>{{ tr(", którą uruchamiasz, kiedy skończysz. Poprawka jest przypięta do treści wiersza, nie do jego numeru, więc przeżywa ponowny import pliku. Wszystkie poprawki aktu są w") }} <a href="{{ nav.url('/poprawki') }}">{{ tr("kolejce Poprawki") }}</a>.</p>
+</details>
+{% endif %}
+
+{% if not lines and not (found and found.lines) %}
+<div class="panel start">
+  <p><strong>{{ tr("Co chcesz poprawić?") }}</strong> {{ tr("Wpisz powyżej przepis („art. 15 ust. 1za pkt 2”) albo kilka słów z wiersza, który widzisz w PDF.") }}</p>
+  <p class="small muted">{{ tr("Do edytora prowadzą też:") }} <em>{{ tr("Popraw odczyt →") }}</em> {{ tr("na kartach różnic w") }} <a href="{{ nav.url('/kontrola') }}">{{ tr("Kontroli") }}</a>, <em>{{ tr("Przypisz ten wiersz →") }}</em>
+{{ tr("przy") }} <a href="{{ nav.url('/roznice', kind='orphan') }}">{{ tr("wierszach nieprzypisanych") }}</a>
+    i <em>{{ tr("popraw odczyt →") }}</em> {{ tr("na stronie każdego przepisu. Zapisane poprawki są w") }} <a href="{{ nav.url('/poprawki') }}">{{ tr("kolejce Poprawki") }}</a>.</p>
+</div>
+{% elif lines %}
+<div class="poprawka-cols">
+  <div>
+    <div class="col-head">
+{{ tr("W pliku PDF —") }} {% if frame %}{{ tr("wiersze %(w)s", w=frame['citation']) }}{% else %}{{ tr("okolica wiersza") }}{% endif %}
+      {% if narrowed %}· <a href="{{ nav.url('/poprawka', jednostka=jednostka_q, wiersz=wiersz, z=z or '', odcisk=odcisk or '', powod=powod, zakres='artykul') }}{{ '#w' ~ wiersz if wiersz is not none }}">{{ tr("cały %(w)s →", w=article['citation']) }}</a>
+      {% elif zakres == 'artykul' and wiersz is not none %}· <a href="{{ line_url(wiersz) }}">{{ tr("tylko okolica wiersza") }}</a>{% endif %}
+    </div>
+    <p class="legenda small muted">
+      <span class="sw sw-here"></span> {{ tr("otwarty wiersz") }}
+<span class="sw sw-fixed"></span> {{ tr("ma poprawkę") }}
+<span class="sw sw-furniture"></span> {{ tr("poza tekstem (stopka, przypis…)") }}
+<em>{{ tr("kursywa") }}</em> {{ tr("— wiersz nie trafił do żadnego przepisu") }}
+</p>
+    <div class="lines-pane">
+      <table class="small line-window wrap">
+        <thead><tr><th>#</th><th>s.</th><th>{{ tr("odczytano jako") }}</th><th>{{ tr("treść w PDF") }}</th><th></th></tr></thead>
+        <tbody>
+          {% for w in lines %}
+          {% set fixed = by_anchor.get(w.anchor) %}
+          {% set just_saved = w.here and saved_on_line %}
+          {% set open_now = w.here and not just_saved %}
+          <tr id="w{{ w.ordinal }}" class="{{ 'here ' if open_now }}{{ 'orphan ' if not w.unit and w.role not in furniture }}{{ 'fixed ' if fixed }}{{ 'furniture' if w.role in furniture }}">
+            <td class="mono muted">{{ w.ordinal + 1 }}</td>
+            <td class="mono muted">{{ w.page }}</td>
+            <td class="where">
+              {%- if w.role in furniture %}<span class="tag">{{ role_labels.get(w.role, w.role) }}</span>
+              {%- elif w.opened %}<span class="tag otwiera" title="{{ w.opened|map(attribute='citation')|join(', ') }}">{{ tr("zaczyna %(w)s", w=w.opened_short|join(', ')) }}</span>
+              {%- elif w.unit %}<span class="mono" title="{{ w.unit['citation'] }}">{{ w.short }}</span>
+              {%- else %}<span class="muted" title="{{ tr("wiersz, który nie trafił do żadnego przepisu") }}">{{ tr("poza przepisami") }}</span>{% endif %}
+              {%- if w.intended %}<br><span class="tag wciecie" title="{{ tr("przepis, który wskazywało wcięcie, zanim program dołączył wiersz gdzie indziej") }}">{{ tr("wcięcie: %(intended_short)s", intended_short=w.intended_short) }}</span>{% endif %}
+              {%- if fixed %}<br><span class="tag poprawiony" title="{{ describe(read_row(fixed)) }}">{{ tr("poprawiony") }}</span>{% endif %}
+            </td>
+            <td>
+              {%- if fixed and fixed['kind'] == 'line_text' %}
+              <span class="was">{{ w.text }}</span>
+              <span class="now" title="{{ tr("tak program będzie czytał ten wiersz po przebudowie") }}">{{ tr("→ po poprawce: %(w)s", w=fixed['value']) }}</span>
+              {%- else %}{{ w.text }}{% endif %}
+            </td>
+            <td class="row-actions">
+              {% if serwer %}
+                {% if open_now %}<span class="small muted">{{ tr("otwarty ↓") }}</span>
+                {% elif fixed %}<span class="small ok-mark">{{ tr("poprawiony") }}</span><br><a class="small" href="{{ line_url(w.ordinal) }}">{{ tr("popraw ponownie") }}</a>
+                {% else %}<a class="small" href="{{ line_url(w.ordinal) }}">{{ tr("popraw") }}</a>{% endif %}
+              {% endif %}
+            </td>
+          </tr>
+          {% if just_saved %}
+          <tr class="saved-line"><td colspan="5">
+            <p><strong>{{ tr("Zapisano.") }}</strong> {{ describe(read_row(saved)) }}</p>
+            <p class="small muted">{{ tr("Tekst w programie zmieni się po przebudowie (krok 3 u góry); do tego czasu skutek widać po prawej w podglądzie.") }}</p>
+            {% if serwer %}
+            <form method="post" action="{{ nav.url('/poprawka/cofnij') }}" class="inline">
+              <input type="hidden" name="poprawka" value="{{ saved['id'] }}">
+              <input type="hidden" name="back" value="{{ here }}#w{{ w.ordinal }}">
+              <button type="submit" class="ghost small">{{ tr("cofnij tę poprawkę") }}</button>
+            </form>
+            <a class="small" href="{{ line_url(w.ordinal) }}">{{ tr("popraw ten wiersz ponownie") }}</a>
+            {% endif %}
+          </td></tr>
+          {% elif open_now and serwer %}
+          <tr class="open"><td colspan="5">{{ panel(w) }}</td></tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div>
+    {% if waiting %}
+    <div class="col-head">{{ tr("Po poprawkach — podgląd") }}</div>
+    <div id="podglad" class="podglad"
+         data-src="{{ nav.url('/poprawka/podglad', jednostka=jednostka_q, wiersz=wiersz if wiersz is not none else '', zakres=zakres or '') }}">
+      {% if preview.offered %}
+        <p class="small muted wait">{{ tr("Czytam plik, żeby pokazać skutek poprawek — za pierwszym razem do minuty…") }}
+<a href="{{ nav.url('/poprawka/podglad', jednostka=jednostka_q, wiersz=wiersz if wiersz is not none else '', zakres=zakres or '') }}">{{ tr("otwórz podgląd osobno") }}</a></p>
+      {% else %}
+        {% include "_poprawka_podglad.html" %}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="col-head"{% if waiting %} style="margin-top:1rem"{% endif %}>
+      {% if waiting %}{{ tr("Teraz w programie") }}{% else %}{{ tr("W programie") }}{% endif %}{% if frame %} — {{ frame['citation'] }}{% endif %}
+    </div>
+    <div class="diff-pane diff-unit system-pane">
+      {% if subtree %}
+        {% for node in subtree %}{{ system(node, open_line.unit if open_line else unit) }}{% endfor %}
+      {% else %}
+        <p class="small muted">{{ tr("Te wiersze nie należą do żadnego przepisu — po prawej nie ma czego pokazać.") }}</p>
+      {% endif %}
+    </div>
+
+    {% if corrections %}
+    <div class="col-head" style="margin-top:1rem">{{ tr("Poprawki w tym wydaniu") }}</div>
+    <table class="small wrap poprawki-lista">
+      <tbody>
+        {% for row in corrections %}
+        <tr>
+          <td>
+            {{ describe(read_row(row)) }}
+            <br><span class="small muted">{{ kind_labels.get(row['kind'], row['kind']) }}
+              {%- if row['citation'] %} · <span class="mono">{{ row['citation'] }}</span>{% endif %}
+              · {% if row['lapsed'] %}<span class="err" title="{{ row['lapsed'] }}">{{ tr("przestała pasować") }}</span>
+                {%- elif row['applied_at'] %}<span class="ok-mark">{{ tr("w tekście") }}</span>
+                {%- else %}{{ tr("czeka na przebudowę") }}{% endif %}</span>
+            {%- if row['note'] %}<br><span class="small">{{ row['note'] }}</span>{% endif %}
+          </td>
+          <td class="row-actions">
+            {% if row['ordinal_hint'] is not none %}<a class="small" href="{{ line_url(row['ordinal_hint']) }}">{{ tr("pokaż") }}</a>{% endif %}
+            {% if serwer %}
+            <form method="post" action="{{ nav.url('/poprawka/cofnij') }}">
+              <input type="hidden" name="poprawka" value="{{ row['id'] }}">
+              <input type="hidden" name="back" value="{{ here }}{{ '#w' ~ wiersz if wiersz is not none }}">
+              <button type="submit" class="ghost small">{{ tr("cofnij") }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+</div>
+
+{% if not eksport(request) %}
+<script>
+{% include "_pany.js" %}
+/* The lines pane is not a `.diff-pane`, so the script above leaves it alone:
+   it centres the marked row, and here the open row has its whole question
+   hanging below it, which centring pushed off the bottom of the box.  The row
+   goes near the top instead, a few lines of context above it. */
+(function () {
+  var pane = document.querySelector('.lines-pane');
+  var row = pane && pane.querySelector('tr.here');
+  if (!row) return;
+  pane.scrollTop += row.getBoundingClientRect().top - pane.getBoundingClientRect().top
+                    - 3 * row.offsetHeight;
+})();
+/* The preview reads the file, which the first time takes up to a minute; the
+   page is shown first and the preview arrives into its box.  Without this the
+   box keeps its link to the same fragment. */
+(function () {
+  var box = document.getElementById('podglad');
+  if (!box || !box.querySelector('.wait')) return;
+  fetch(box.dataset.src, {headers: {'Accept': 'text/html'}})
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(function (html) { box.innerHTML = html; })
+    .catch(function (e) {
+      var p = box.querySelector('.wait');
+      if (p) p.textContent = 'Nie udało się wczytać podglądu — odśwież stronę.';
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

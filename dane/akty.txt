@@ -1,0 +1,10 @@
+# Akty publikowane jako dane statyczne i podgląd (jeden w linii, # zaczyna komentarz).
+# To lista kuratorska publiczna: nie ma tu ulubionych z prywatnych list. Zmień ją i uruchom workflow „Dane i podgląd”.
+Dz.U. 1992 nr 21 poz. 86     # CIT
+Dz.U. 1991 nr 80 poz. 350    # PIT
+Dz.U. 2004 nr 54 poz. 535    # VAT
+Dz.U. 1997 nr 137 poz. 926   # Ordynacja podatkowa
+Dz.U. 1964 nr 16 poz. 93     # Kodeks cywilny
+Dz.U. 1974 nr 24 poz. 141    # Kodeks pracy
+Dz.U. 1997 nr 88 poz. 553    # Kodeks karny
+Dz.U. 1960 nr 30 poz. 168    # Kodeks postępowania administracyjnego

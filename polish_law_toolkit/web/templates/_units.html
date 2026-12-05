@@ -1,0 +1,79 @@
+{# Recursive rendering of the editorial-unit tree.  `marker(u)` - "Art. 4.",
+   "§ 2.", "3)", ... - is a Jinja global (`app.py`'s `unit_marker`), shared
+   with `_redline.html` and `export.py` rather than defined here three times. #}
+
+{# A provision can be unsettled in more than one way, and each is a different
+   question.  `attention` is a difference from the PDF nobody has approved -
+   is the *import* faithful?  What the modules mark besides (`marks`, by name:
+   `Module.unit_marks`) is drawn by their own fragments of the slot
+   `mark_links`.  All of them are marked where the provision is read, not only
+   in a report, and none of them withholds the text. #}
+{# A further mark, and not a verdict like those: `here` says only "this is the
+   provision the card in front of you is about".  It is why `attention` is not
+   reused for it - that one means "nobody approved this difference" and hangs a
+   ⚠ link off the head to say so. #}
+{# `edit` is passed rather than read from `request`: a macro does not inherit
+   its caller's context, and the reading views are the only callers that want
+   the link - a difference card carries its own, and an offline export must
+   not carry one at all. #}
+{% macro render(node, nav, depth=0, attention={}, marks={},
+                here=none, highlight=none, edit=false, wording={}, show_pending=false, unit_notes={}, inline={}, carriers=[]) %}
+{% set state = wording.get(node['id']) %}
+{% if state in ('oczekuje', 'wygasle') and not show_pending %}{% else %}
+{% set pending = attention.get(node['id']) %}
+{% set marked = namespace(any=false) %}
+{% for found in marks.values() if found.get(node['id']) %}{% set marked.any = true %}{% endfor %}
+{% set is_here = here is not none and node['id'] == here %}
+{% set mark = highlight if is_here else none %}
+<div class="unit {{ node['unit_type'] }}{{ ' flagged' if pending or marked.any }}{{ ' here' if is_here }}{{ ' zmiana-oczekujaca' if state in ('oczekuje', 'wygasle') }}" id="{{ node['path'] }}">
+  <span class="u-head">
+    {#- Which of the two printed wordings this is, said where it is read: a
+        wording not yet in force, or one already replaced, is shown only when the
+        reader asked to see pending changes, and then it is labelled. #}
+    {%- if state == 'oczekuje' %}<span class="badge warn" title="{{ tr("brzmienie, które jeszcze nie weszło w życie") }}">{{ tr("oczekuje") }}</span>
+    {%- elif state == 'wygasle' %}<span class="badge derived" title="{{ tr("brzmienie zastąpione nowym") }}">{{ tr("wygasłe") }}</span>
+    {%- elif state == 'nieznany' %}<span class="badge derived" title="{{ tr("nota nieczytelna – nie wiadomo, od kiedy") }}">{{ tr("nota nieczytelna") }}</span>{% endif %}
+    <a href="{{ nav.url('/unit/' ~ node['path']) }}" title="{{ node['citation'] }}">{{ marker(node) }}</a>
+    {%- if pending %}<a class="attn" href="{{ nav.url('/roznice', karta='uwaga', jednostka=node['path']) }}"
+       title="{{ plural(pending, 'niezatwierdzona różnica', 'niezatwierdzone różnice', 'niezatwierdzonych różnic') }} wobec PDF-u">⚠</a>{% endif %}
+    {%- for fragment in fragments('mark_links') %}{% include fragment %}{% endfor %}
+    {#- The one mark that is not a question but an answer
+        somebody already gave: this provision's wording was corrected by hand.
+        It leads to the record of what the parser had read instead. #}
+    {%- if node['corrected'] %}<a class="attn fix" href="{{ nav.url('/poprawki') }}"
+       title="{{ tr("brzmienie tego przepisu poprawiono ręcznie") }}">✍</a>{% endif %}
+    {%- if edit %}<a class="fix-link"
+       href="{{ nav.url('/poprawka', jednostka=node['path'], z='czytanie') }}"
+       title="{{ tr("popraw odczyt z PDF-u") }}">✏</a>{% endif %}
+    {%- if node['heading'] %} <span class="u-heading">{{ node['heading'] }}</span>{% endif %}
+  </span>
+  {#- The note is set under the head, as a block of its own with a fixed class:
+      an export is plain HTML and a note it has lost is a change nobody can
+      date.  A wording whose note could not be read says so outright. #}
+  {%- if state in ('oczekuje', 'wygasle', 'nieznany') %}
+    {%- if unit_notes.get(node['citation']) %}<div class="nota-marginesowa small muted">{{ unit_notes.get(node['citation']) }}</div>
+    {%- else %}<div class="nota-marginesowa small muted">{{ tr("nota nieodczytana") }}</div>{% endif %}
+  {%- endif %}
+  {#- Bracketed words inside the provision (N1, N7): on the reading view only the
+      wording that applies on the day is shown; the export keeps both as printed and
+      marks the provision, since it cannot be asked again. #}
+  {% set chosen = inline.get(node['id']) if not show_pending else none %}
+  {%- set intro = chosen['intro_text'] if chosen else node['intro_text'] %}
+  {%- set body = chosen['text'] if chosen else node['text'] %}
+  {%- if intro %} <span class="u-text">{{ render_unit_text(intro, node['blocks'], mark) }}</span>{% endif %}
+  {%- if body %} <span class="u-text">{{ render_unit_text(body, node['blocks'], mark) }}</span>{% endif %}
+  {%- if show_pending and node['id'] in carriers %}<span class="zmiana-oczekujaca nota-marginesowa small muted"
+      title="W tym przepisie część wyrazów stoi w nawiasach: [dotychczasowe] i <nowe>{{ tr("\">(zmiana wyrazów w treści)") }}{% if unit_notes.get(node['citation']) %}: {{ unit_notes.get(node['citation']) }}{% else %}{{ tr(": nota nieodczytana") }}{% endif %}</span>{% endif %}
+  {% if node.children %}
+    <div class="kids">
+      {% for child in node.children %}{{ render(child, nav, depth + 1, attention, marks, here, highlight, edit, wording, show_pending, unit_notes, inline, carriers) }}{% endfor %}
+    </div>
+  {% endif %}
+  {# The część wspólna reads on from the enumeration, so it is set as the act
+     prints it: plain text, with no caption of our own. #}
+  {% if node['outro_text'] %}
+    <div class="outro">{{ render_unit_text(node['outro_text'], node['blocks'], mark) }}</div>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}

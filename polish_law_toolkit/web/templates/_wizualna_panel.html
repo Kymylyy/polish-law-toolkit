@@ -1,0 +1,93 @@
+{# Panel kontroli wizualnej (BETA) aktu - ta sama treść na zakładce
+   `/wizualna` i, dla zgodności z dawnym adresem, na `/stan#wizualna`.
+   Wymaga w kontekście `nav`, `wizualna` i `request`. #}
+{% from "_praca.html" import praca %}
+{% import "_wizualna.html" as wizualna_ %}
+{# ---------------------------------------------------------------- wizualna #}
+{#- `panel_zwijany` (ustawia go `/wizualna`): wyniki są na górze strony, więc panel
+    z uruchamianiem kontroli zwija się do jednej linii; `panel_otwarty` mówi, czy jest
+    coś do zrobienia (stara wersja kontroli, brak wyników). Na `/stan` nic nie jest ustawione. -#}
+<section id="wizualna" class="panel" style="margin-top:1rem">
+{% if panel_zwijany %}<details{{ ' open' if panel_otwarty }}><summary style="cursor:pointer"><strong>{{ tr("Kontrola obrazem: uruchamianie i wersje tekstu") }}</strong>
+  <span class="badge derived" title="{{ tr("Wersja próbna: progi są pierwszym przybliżeniem.") }}">{{ tr("BETA") }}</span>
+  <span class="small muted">— {{ wizualna.rows | selectattr('state', 'equalto', 'aktualna') | list | length }} z {{ wizualna.rows | length }} wersji sprawdzonych bieżącą wersją kontroli</span></summary>
+{% else %}
+<h2 style="margin-top:0">{{ tr("Kontrola obrazem") }}
+<span class="badge derived" title="{{ tr("Wersja próbna: progi są pierwszym przybliżeniem.") }}">{{ tr("BETA") }}</span>
+  <span class="small muted">{{ tr("⟳ lokalnie") }}</span></h2>
+{% endif %}
+<p class="small muted" style="margin:.6rem 0 1rem">
+  <strong>{{ tr("Nic nie pobiera.") }}</strong> {{ tr("Renderuje strony zapisanych plików PDF i sprawdza, czy na stronie nie zostało coś, czego odczyt nie objął (tusz), a z OCR — czy Tesseract widzi słowa i liczby, których nie ma w zapisanym tekście. Niczego nie zmienia w tekście ani w werdyktach. Przy każdej wersji widać, którą wersją kontroli powstał jej wynik (bieżąca:") }} <span class="mono">{{ wizualna.current }}</span>).
+</p>
+{% if wizualna.rows %}
+<p class="small" style="margin:0 0 .6rem">
+{{ tr("Wszystkie pliki poniżej należą do") }} <strong>{{ tr("tego jednego aktu") }}</strong>{{ tr(": to %(w)s (tekst z publikatora i kolejne teksty ujednolicone). Każdą kontroluje się osobno, a wyniki wyżej dotyczą tej, którą czytasz.", w=plural(wizualna.rows | length, "zapisana wersja jego tekstu", "zapisane wersje jego tekstu", "zapisanych wersji jego tekstu")) }}
+</p>
+<table class="small wrap">
+  <thead>
+    <tr><th>{{ tr("wersja") }}</th><th>{{ tr("stan") }}</th><th>{{ tr("wersja kontroli") }}</th><th>{{ tr("strony") }}</th><th>{{ tr("ostatnio") }}</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for r in wizualna.rows %}
+    <tr>
+      <td>{{ r.file_name }}<br><span class="muted">{{ r.text_type_label or '' }}{% if r.valid_from %}{{ tr("%(w)sod %(valid_from)s", w=', ' if r.text_type_label, valid_from=r.valid_from) }}{% endif %}</span></td>
+      <td>
+        {%- if r.state == 'aktualna' %}<span class="ok-mark">{{ tr("aktualna") }}</span>
+        {%- elif r.state == 'starsza' %}<span class="uwaga">{{ tr("zrobiona starszą wersją kontroli") }}</span>
+        {%- elif r.state == 'mieszana' %}<span class="uwaga">{{ tr("strony z różnych wersji") }}</span>
+        {%- else %}<span class="muted">{{ tr("nie wygenerowano") }}</span>{% endif %}
+      </td>
+      <td>
+        {%- if r.versions %}
+          {%- for v in r.versions %}{{ wersja_skryptu(v, wizualna.current) }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {%- else %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td class="muted">
+        {%- if r.pages %}{{ r.pages }}{% if r.page_count %} z {{ r.page_count }}{% endif %}{% if r.ocr_ok or r.ocr_pending %}{{ tr(", OCR: %(w)s z %(pages)s", w=r.ocr_ok or 0, pages=r.pages) }}{% if r.ocr_pending %}{{ tr(", w kolejce: %(ocr_pending)s", ocr_pending=r.ocr_pending) }}{% endif %}{% endif %}{% if r.page_count and r.pages < r.page_count %} <span class="uwaga" title="{{ tr("Kontrola obejmuje tylko część stron.") }}">{{ tr("częściowo") }}</span>{% endif %}{% else %}—{% endif %}
+      </td>
+      <td class="muted">{{ (r.last_at or '—')[:16] | replace('T', ' ') }}</td>
+      <td>{{ wizualna_.formularz(nav, r, wizualna, request, true) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% set wizualna_praca = nav.job_for('wizualna') %}
+{% if wizualna_praca %}
+<p class="small" style="margin:.8rem 0 0">{{ praca(wizualna_praca) }}</p>
+{% elif not eksport(request) %}
+{% if wizualna.pending %}
+<form method="post" action="{{ nav.url('/wizualna') }}" class="row-actions" style="margin-top:.8rem">
+  <input type="hidden" name="zalegle" value="1">
+  <span class="small uwaga">{{ tr("%(pending)s stron czeka na OCR, ale żadne zadanie go nie czeka (np. po ponownym uruchomieniu programu).", pending=wizualna.pending) }}</span>
+  <button type="submit">{{ tr("Dokończ OCR") }}</button>
+</form>
+{% endif %}
+<form method="post" action="{{ nav.url('/wizualna') }}" class="row-actions" style="margin-top:.8rem">
+  <label class="small">{{ tr("Czytanie") }}
+<select name="ocr">
+      <option value="1"{% if wizualna.ocr_available %} selected{% else %} disabled{% endif %}>{{ tr("tusz + OCR") }}{% if not wizualna.ocr_available %} {{ tr("(brak Tesseracta)") }}{% endif %}</option>
+      <option value="0"{% if not wizualna.ocr_available %} selected{% endif %}>{{ tr("tylko tusz") }}</option>
+    </select>
+  </label>
+  <label class="small">{{ tr("Strony") }}
+<input type="text" name="strony" size="10" placeholder="{{ tr("wszystkie") }}"
+           pattern="[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*" title="{{ tr("np. 3, 2-5 albo 2-5,9") }}">
+  </label>
+  <button type="submit">{{ 'Wygeneruj' if not wizualna.rows or wizualna.rows | selectattr('pages') | list | length == 0 else 'Przelicz' }}</button>
+</form>
+<p class="small muted" style="margin:.5rem 0 0">
+{{ tr("Kontrola ma dwa sposoby czytania stron:") }}
+<strong>{{ tr("tusz") }}</strong> {{ tr("— program sprawdza, czy na stronie nie zostało coś drukowanego, czego nie ma w zapisanym tekście; to kilka sekund na plik;") }}
+<strong>{{ tr("OCR") }}</strong> {{ tr("— drugi czytnik odczytuje stronę z obrazu i porównuje słowa oraz liczby z zapisanym tekstem; to ok. 1,5 s na każdą stronę. Import robi") }} <strong>{{ tr("tusz od razu") }}</strong>, a <strong>{{ tr("OCR wszystkich stron") }}</strong>
+{{ tr("zostawia osobnemu zadaniu „Kontrola wizualna”, które samo ustawia się w kolejce zaraz po imporcie — dłuższy plik (np. kodeks na 400 stron) nie wstrzymuje więc importu na kilkanaście minut. Do końca tego zadania strony mają stan „OCR w kolejce” i kontrola nie świeci na zielono. Ręcznie „tusz + OCR” i „Przelicz” czyta strony od razu, bez kolejki.") }}
+{% if not wizualna.ocr_available %}{{ tr("Tesseract z modelem") }} <span class="mono">{{ tr("pol") }}</span> {{ tr("nie jest zainstalowany — dostępny jest sam tusz.") }}{% if wizualna.ocr_why %} <span class="muted">{{ tr("Powód: %(ocr_why)s", ocr_why=wizualna.ocr_why) }}</span>{% endif %} {% endif %}
+{{ tr("Pole „Strony” pozwala przeliczyć tylko wybrane strony (np. 2-5); pozostałe zostają z poprzedniego przebiegu, więc jeśli powstały starszą wersją kontroli, wiersz pokaże „strony z różnych wersji”. Plik musi leżeć w pamięci podręcznej — program go nie pobiera.") }}
+{% if wizualna.needs_run %}<a href="{{ nav.url('/wizualna') }}#wyniki">{{ tr("Wyniki tej wersji →") }}</a>{% endif %}
+</p>
+{% endif %}
+{% else %}
+<p class="small muted">{{ tr("Ten akt nie ma zapisanego pliku PDF, który dałoby się obejrzeć.") }}</p>
+{% endif %}
+{% if panel_zwijany %}</details>{% endif %}
+</section>
+

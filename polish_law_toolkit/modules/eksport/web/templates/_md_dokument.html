@@ -1,0 +1,2 @@
+{# In the documents' table of a row (`lista_akt_pliki_dokument`): preview and download of the Markdown. #}
+{% if module_on("api") %} · <a href="/api/eksport/{{ r.publisher }}/{{ r.year }}/{{ r.position }}/tekst" title="{{ tr("Otwiera tekst aktu jako Markdown w karcie.") }}">{{ tr("podgląd .md") }}</a> · <a href="/api/eksport/{{ r.publisher }}/{{ r.year }}/{{ r.position }}/tekst?download=true" title="{{ tr("Pobiera plik .md.") }}">{{ tr("⬇ .md") }}</a>{% endif %}

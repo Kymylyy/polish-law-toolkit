@@ -1,0 +1,52 @@
+{# Pieces the visual check's results and its page view say alike: what the
+   page was compared with, what the database holds for one finding, the block
+   of text the OCR read around it, and the page cropped around it. #}
+
+{% macro z_czym(compared_with) %}
+<p class="small"><strong>{{ tr("Z czym porównano.") }}</strong> {{ compared_with }}</p>
+{% endmacro %}
+
+{% macro w_bazie(f, nav) %}
+  {%- if f.stored_value %}<span class="mono">{{ f.stored_value }}</span>{% if f.stored_line %} <span class="muted">{{ tr("— wiersz") }}</span> {% endif %}{% endif -%}
+  {%- if f.stored_line %}<span class="mono">„{{ f.stored_line[:70] }}{{ '…' if f.stored_line|length > 70 }}”</span>{% endif -%}
+{% endmacro %}
+
+{#- The paragraph the OCR read the finding in (`align.attach_blocks`), its
+    lines kept, the fragment the finding is about marked.  Results written
+    before the block was kept have only the word. -#}
+{% macro blok_ocr(f) %}
+{%- if f.ocr_block -%}
+  {%- set mark = f.ocr_mark or [0, 0] -%}
+  <div class="ocr-blok mono">{{ f.ocr_block[:mark[0]] }}<mark>{{ f.ocr_block[mark[0]:mark[1]] }}</mark>{{ f.ocr_block[mark[1]:] }}</div>
+{%- elif f.ocr -%}
+  <div class="ocr-blok mono"><mark>{{ f.ocr }}</mark></div>
+  <p class="small muted" style="margin:.2rem 0 0">{{ tr("Tylko odczytany fragment — cały blok tekstu zapisuje kontrola od wersji 0.5.0 („Przelicz” wyżej).") }}</p>
+{%- endif -%}
+{% endmacro %}
+
+{#- The page cropped around the finding: the block the OCR read where it is
+    known, else the finding's own box, a little wider.  The whole page image
+    is the one `/strona/N` draws, so every card of a page fetches it once; the
+    crop is the SVG's viewBox.  `size` is the page's `(width, height)` in
+    points - without it (no file on this machine) there is no picture. -#}
+{% macro wycinek(f, size, nav) %}
+{%- set box = f.ocr_block_box or f.box -%}
+{%- if size and box -%}
+  {%- set w, h = size -%}
+  {%- set x0 = [box[0] - 12, 0] | max -%}
+  {#- Without the block, two lines either side of the finding's own, so the
+      line is read among its neighbours. -#}
+  {%- set pad = 10 if f.ocr_block_box else 30 -%}
+  {%- set y0 = [box[1] - pad, 0] | max -%}
+  {%- set x1 = [box[2] + 12, w] | min -%}
+  {%- set y1 = [box[3] + pad, h] | min -%}
+  <svg class="wycinek" viewBox="{{ x0 }} {{ y0 }} {{ x1 - x0 }} {{ y1 - y0 }}"
+       preserveAspectRatio="xMinYMin meet" role="img"
+       aria-label="Wycinek strony {{ f.page }} wokół znaleziska">
+    <image href="{{ nav.url('/strona/' ~ f.page ~ '/obraz.png') }}" x="0" y="0"
+           width="{{ w }}" height="{{ h }}" preserveAspectRatio="none"/>
+    {% if f.box %}<rect x="{{ f.box[0] }}" y="{{ f.box[1] }}" width="{{ f.box[2] - f.box[0] }}"
+          height="{{ f.box[3] - f.box[1] }}" class="znal znal-{{ f.level }}"/>{% endif %}
+  </svg>
+{%- endif -%}
+{% endmacro %}

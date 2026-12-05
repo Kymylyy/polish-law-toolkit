@@ -1,0 +1,20 @@
+{# The documents of one act, each with its state and what can be done with it.  Used by the list (an act's folded row) and by the act's own page (`/dokumenty`), so the two cannot offer different things.  Wants `r` (the inventory row of the act), `page`, `stan`, `fl`. #}
+{% from "_etapy.html" import etapy as pasek %}
+{# Every document of the act on a line of its own, with what can be done with that document. #}
+<table class="small" style="margin:.3rem 0">
+  <thead><tr><th>{{ tr("Dokument") }}</th><th>{{ tr("Stan") }}</th><th>{{ tr("Działania") }}</th></tr></thead>
+  <tbody>
+    <tr><td>{{ tr("U · Tekst ujednolicony") }}</td>
+      <td><span class="badge {{ stan.tone }}" title="{{ stan.title }}">{{ stan.icon }} {{ stan.label }}</span>
+        {% if r.text_id %}{{ plural(r.units, "jednostka", "jednostki", "jednostek") }}{% if r.page_count %} · {{ plural(r.page_count, "strona", "strony", "stron") }}{% endif %}{% if r.parsed_at %} {{ tr("· odczytano %(w)s", w=r.parsed_at[:10]) }}{% endif %}{% endif %}
+        {% if stan.job %}<br>{{ job_title(stan.job.job) }} <a href="/importy/{{ stan.job.run_id }}">{{ tr("szczegóły →") }}</a>{% endif %}</td>
+      <td>{% if r.text_id %}<a href="{{ page }}">{{ tr("czytaj") }}</a> · <a href="{{ page }}/kontrola">{{ tr("kontrola") }}</a> · <a href="{{ page }}/export.zip" title="{{ tr("Przygotowuje plik ZIP; gotowy będzie na stronie zadania.") }}">{{ tr("⬇ ZIP") }}</a>{% for fragment in fragments('lista_akt_pliki_dokument') %}{% include fragment %}{% endfor %} · <a href="{{ page }}/eksport">{{ tr("eksport") }}</a> · <a href="{{ page }}/wersje">{{ tr("wersje tekstu ujednoliconego (%(versions)s)", versions=r.versions) }}</a> · <a href="{{ page }}/zrodlo">{{ tr("sprawdzono %(w)s", w=r.last_checked_at[:16] | replace("T", " ") if r.last_checked_at else '—') }}</a>
+        {% else %}<form method="post" action="/import" style="display:inline">
+      <input type="hidden" name="reference" value="{{ r.eli }}">
+      <input type="hidden" name="zakres" value="tekst-ujednolicony">
+      <input type="hidden" name="wroc" value="{{ page }}/dokumenty">
+      <button class="ghost small" type="submit" title="{{ tr("Pobiera tekst tego aktu.") }}">{{ tr("⬇ Pobierz tekst ujednolicony") }}</button></form>{% endif %}</td></tr>
+    {% for fragment in fragments('dokumenty_wiersze') %}{% include fragment %}{% endfor %}
+    <tr><td>{{ tr("Etap") }}</td><td colspan="2">{{ pasek(fl.get(r.act_id)) }}</td></tr>
+  </tbody>
+</table>

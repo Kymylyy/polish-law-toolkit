@@ -1,0 +1,54 @@
+{# Work under way or queued for this act right now - shown wherever the act's
+   text or metadata is read, since the page open in front of a reader may be
+   about to change under them.
+
+   Named by what it does.  It used to say "Trwa ponowny import tego aktu" for
+   every one of the jobs there are, so a reader who had asked for one thing was
+   told the act was being downloaded again - which is neither what they asked
+   for nor what was happening. #}
+{% from "_praca.html" import praca_zdanie %}
+{% if nav is defined and nav.jobs %}
+{% for job in nav.jobs %}
+<p class="panel" style="border-left:4px solid var(--warn, orange)">
+  {{ praca_zdanie(job) }}
+</p>
+{% endfor %}
+{% endif %}
+
+{# Every page that shows a text says which one it is.  A text that is only an
+   approximation of what was asked for says so here rather than passing itself
+   off as the thing asked. #}
+{% if nav is defined and nav.area == 'u' %}
+{# The tekst-ujednolicony module's template, which only its area renders. #}
+{% include "_wersja_u.html" ignore missing %}
+{% elif view is defined and (view.versions or view.current) %}
+<div class="panel version-bar">
+  {# What the modules know of the version being read - a date to read it at,
+     what kind of version it is.  Without any module that does, the bar says
+     only what every text has. #}
+  {% for fragment in fragments('version_bar') %}{% include fragment %}
+  {% else %}
+  <p class="small" style="margin:0">
+    {% if view.current %}
+    <span class="badge" title="{{ tr("Aktualny tekst ujednolicony Kancelarii Sejmu.") }}">{{ tr("tekst ujednolicony") }}</span>
+{{ tr("stan bieżący") }}
+{% else %}
+    <span class="badge">{{ view.text.text_type_label }}</span>
+    {% endif %}
+  </p>
+  {% endfor %}
+  {# Marked, not withheld.  A version whose import left findings open is
+     served exactly like any other - this says what to expect of it and where
+     to settle it, which is the same bargain the marks beside a provision
+     strike. #}
+  {% if view.outstanding_checks %}
+    <p class="small" style="margin:.6rem 0 0; color:#9a6700">
+{{ tr("Kontrola importu tej wersji: %(w)s bez przeglądu. Tekst jest czytelny — warto tylko wiedzieć, co zgłoszono.", w=plural(view.outstanding_checks,
+        "uwaga", "uwagi", "uwag")) }}
+{# Not on the summary itself, where the link led back to the page it was on. #}
+      {% if not request.url.path.endswith('/kontrola') %}
+      <a href="{{ nav.url('/kontrola', na=view.at or None) }}">{{ tr("zobacz kontrolę →") }}</a>{% endif %}
+    </p>
+  {% endif %}
+</div>
+{% endif %}

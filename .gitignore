@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+# Database and download cache.  The comment must sit on its own line: git
+# treats `#` as a comment only at the start of a line, so a trailing one
+# becomes part of the pattern and the rule silently matches nothing.
+data/
+# The same database when --data-dir points at the tree root instead of
+# data/; SQLite drags its -wal and -shm siblings along, so match the stem.
+acts.sqlite3*
+# Full source PDFs; the suite uses tests/fixtures/ instead.
+tests/*.pdf
+tests/*.pkl
+# Access tokens, for a --data-dir that happens to sit inside the tree.
+*-token
+# Local Claude Code permissions, per machine.
+.claude/settings.local.json
+
+# Adresy baz PostgreSQL z hasłami (wzór w .env.example)
+.env

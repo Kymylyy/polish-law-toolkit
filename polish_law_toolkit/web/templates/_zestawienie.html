@@ -1,0 +1,60 @@
+{# What was compared with what, before any verdict about it is shown.
+
+   Every place in this application that prints a kontrola verdict used to print
+   it without naming the two sides.  For a text read from a file that was merely
+   incomplete - the sides are the stored provisions and the file, and the file's
+   `sha256` appeared only in the depths of a difference card.  For a version
+   nobody published it was worse than incomplete: a list showed a green
+   "kontrola zaliczona" over the structural checks alone, and the page it
+   linked to said "tej wersji nie ma czego kontrolować", so the badge and its
+   destination contradicted each other and neither said what had actually been
+   compared.
+
+   One macro, used by `/kontrola` and by `/akt`, for the reason the comment at
+   the top of `_kontrole.html` records: two renderings of the same fact drift,
+   and these two already had.
+
+   `units` is how many provisions the shown text has; `checks` the same list
+   `_kontrole.html` renders, so the counts are taken from the rows in hand -
+   the count of a version with no file is the structural ones plus those
+   recorded inapplicable for want of a PDF, plus what its module adds, and no
+   number here may be a literal.  `built` is what a module says of how a text
+   was built (`Module.text_extras`): `none` for a text read from a file. #}
+
+{% macro co_z_czym(text, view, nav, units, checks, built) %}
+{%- set asked = checks | selectattr('applicable') | list -%}
+{%- set skipped = checks | rejectattr('applicable') | rejectattr('not_run') | list -%}
+{%- set not_run = checks | selectattr('not_run') | list -%}
+<div class="panel" style="margin-top:1rem">
+  {# Named for a reader who has never seen the program: what this is about,
+     in words, and the file's particulars underneath for whoever needs them.
+     "Co z czym porównano" said the same to someone who already knew. #}
+  <h2 style="margin-top:0; font-size:1.05rem">{{ tr("Co tu sprawdzamy") }}</h2>
+
+  {% if built is none %}
+  <p class="small">
+{{ tr("Ten tekst program wczytał z pliku PDF udostępnionego przez Sejm i podzielił na") }} <strong>{{ plural(units, 'przepis', 'przepisy', 'przepisów') }}</strong>{{ tr(". Tu sprawdzamy, czy niczego przy tym nie zgubił ani nie przekręcił: najpierw automatyczne sprawdzenia całego tekstu, potem każde miejsce, w którym tekst w programie różni się od PDF-u.") }}
+{% if skipped %}
+{{ tr("%(w)s z %(w2)s kontroli nie dało się zadać temu wydaniu; przy każdej z nich napisano dlaczego.", w=skipped|length, w2=checks|length) }}
+{% endif %}
+    {% if not_run %}
+      <strong>{{ tr("%(w)s nie uruchomiono", w=plural(not_run|length, 'kontroli', 'kontroli', 'kontroli')) }}</strong>
+{{ tr("— tekst sprawdzono starszą wersją kontroli, a te doszły później. Brak ich wyniku nie znaczy, że wszystko jest dobrze.") }}
+{% endif %}
+  </p>
+  <details class="small" style="margin-bottom:0">
+    <summary class="muted">{{ tr("Plik źródłowy") }}</summary>
+    <span class="mono">{{ text.file_name }}</span>{% if text.page_count %},
+    {{ text.page_count }} s.{% endif %}{% if text.sha256 %},
+    <span class="mono" title="{{ tr("Odcisk pliku (sha256) — pozwala sprawdzić, że to dokładnie ten plik, z którego odczytano tekst.") }}">{{ tr("sha256 %(w)s…", w=text.sha256[:16]) }}</span>{% endif %}{%
+    if text.source_url %}{{ tr(", pobrany z") }} <a href="{{ text.source_url }}" style="overflow-wrap:anywhere">{{ text.source_url }}</a>{% endif
+    %}{{ tr(", odczytany przez program (%(w)s)", w=wersja_skryptu(text.parser_version, etapy.tekst.version)) }}{%
+    if text.parsed_at %} {{ tr("dnia") }} <span class="mono">{{ text.parsed_at[:10] }}</span>{% endif %}.
+  </details>
+
+  {% else %}
+  {# A text no file stands behind: what a module knows of how it was built. #}
+  {% for fragment in fragments('built_summary') %}{% include fragment %}{% endfor %}
+  {% endif %}
+</div>
+{% endmacro %}

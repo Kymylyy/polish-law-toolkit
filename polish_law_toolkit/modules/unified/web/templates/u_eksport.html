@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Eksport — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+{% set u = nav.u %}
+
+<h1>{{ tr("Eksport") }}</h1>
+<p class="small muted">
+{{ tr("Wybrana wersja tekstu i jej oryginalny PDF — do czytania poza programem.") }}
+</p>
+
+{% include "_version_bar.html" %}
+
+<div class="panel" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Wersja %(w)s", w=u.ordinal or '') }}</h2>
+  {% if not u.archival %}
+  <p>
+    <a href="{{ nav.url('/export.zip') }}">{{ tr("⬇ archiwum ZIP") }}</a>
+    <span class="small muted">{{ tr("— tekst, wyniki kontroli (") }}<span class="mono">{{ tr("kontrola.html") }}</span>
+{{ tr("i strony szczegółów w") }} <span class="mono">{{ tr("kontrola/") }}</span>{{ tr("), wersja do druku i PDF. Otwiera się z dysku, bez programu.") }}</span>
+  </p>
+  {% else %}
+  <p class="small muted" style="margin-top:0">
+{{ tr("ZIP powstaje tylko dla wersji bieżącej. Z tej, archiwalnej, możesz pobrać PDF.") }}
+</p>
+  {% endif %}
+  {% if u.chosen and u.chosen.archive_path %}
+  <p style="margin-bottom:0">
+    <a href="{{ nav.base }}/wersje/{{ u.ordinal }}/pdf">{{ tr("⬇ oryginalny PDF z archiwum") }}</a>
+    <span class="small muted">{{ tr("— plik taki, jaki udostępniło źródło (suma") }} <span class="mono">{{ u.chosen.sha256[:12] }}</span>).</span>
+  </p>
+  {% elif view.text.file_name %}
+  <p style="margin-bottom:0"><a href="{{ nav.url('/pdf') }}">{{ tr("⬇ oryginalny PDF") }}</a></p>
+  {% endif %}
+</div>
+{% endblock %}

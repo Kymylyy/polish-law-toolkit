@@ -1,0 +1,10 @@
+{# The tabs of the "Zadania" area, drawn as a row of buttons each with a few words of what it
+   answers - a bare row of four names left a newcomer opening all of them to find the one they
+   wanted.  One bar for the whole area (`task_tabs`); the one being read is not a link. #}
+<nav class="zadania-tabs" aria-label="{{ tr("Zadania") }}">
+  {%- for tab in task_tabs(request.url.path) %}
+    {%- if tab.here %}<span class="here" aria-current="page"><strong>{{ tab.label }}</strong>{% if tab.title %}<span class="hint">{{ tab.title }}</span>{% endif %}</span>
+    {%- elif tab.on %}<a href="{{ tab.path }}" class="here"><strong>{{ tab.label }}</strong>{% if tab.title %}<span class="hint">{{ tab.title }}</span>{% endif %}</a>
+    {%- else %}<a href="{{ tab.path }}">{{ tab.label }}{% if tab.title %}<span class="hint">{{ tab.title }}</span>{% endif %}</a>{% endif %}
+  {%- endfor %}
+</nav>

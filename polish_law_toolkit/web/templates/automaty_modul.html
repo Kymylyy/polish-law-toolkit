@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_automaty.html" import sciezka, decyzja %}
+{% block title %}{{ tr("%(label)s: co robi samo — Polskie prawo", label=m.label) }}{% endblock %}
+{% block content %}
+{% include "_zadania_zakladki.html" %}
+{% include "_komunikaty.html" %}
+<p class="small" style="margin:0 0 .3rem"><a href="/automaty">{{ tr("← wszystkie rodzaje tekstów") }}</a></p>
+<h1>{{ tr("%(label)s: co robi samo", label=m.label) }}</h1>
+<p class="lead">{{ tr("Każdy tekst przechodzi tu kilka etapów. Przy każdym widać, czy robi to program sam, czy Ty. Jeśli jakiś automat jest wyłączony, włączysz go przyciskiem poniżej.") }}</p>
+
+{% set head = {'ok': ('ok', '● Działa samo.'), 'packages': ('ok', '● Dostaje paczki.'), 'decide': ('warn', '■ Nie działa samo.'), 'stop': ('warn', '■ Nie działa samo.'), 'paused': ('warn', '⏸ Wstrzymane przez Ciebie.')}[m.level] %}
+<section class="panel" style="max-width:70rem">
+  <p style="margin:0"><strong class="{{ head[0] }}-text">{{ head[1] }}</strong>
+    {% for a in m.stopped %}<span class="muted">{{ a.verdict.text | replace('Nie działa samo. ', '') }}</span> {% endfor %}
+    {% if m.buttons and not m.stopped %}<span class="muted">{{ tr("%(w)s: tylko po kliknięciu.", w=m.buttons | map(attribute='label') | join(' i ')) }}</span>{% endif %}
+    {% if m.link %}<a href="{{ m.link }}" style="margin-left:.4rem">{{ tr("Przejdź do tych tekstów →") }}</a>{% endif %}</p>
+  {{ sciezka(m, counts=true) }}
+  <p class="small muted" style="margin:.6rem 0 0">{{ tr("Liczba w etapie: ile tekstów już do niego doszło, z ilu.") }}</p>
+</section>
+
+{{ decyzja(m, editable) }}
+
+<h2>{{ tr("Automaty") }}</h2>
+{% if m.autos %}
+<div class="decyzja-karty" style="max-width:70rem">
+  {% for a in m.autos %}{% set v = a.verdict %}
+  {% set recommended = not a.repeat or not a.plan.rhythm_cron or a.repeat.rhythm == a.plan.rhythm_cron %}
+  <section class="panel" id="plan-{{ a.key | replace('.', '-') }}" style="margin:0">
+    <h3 style="margin:0 0 .3rem;font-size:1rem">{{ a.title }}</h3>
+    <p style="margin:0 0 .4rem">
+      {% if v.level == 'ok' %}<strong class="ok-text">{{ tr("● Działa") }}</strong>{% elif v.level == 'packages' %}<strong class="ok-text">{{ tr("● Dostaje paczki") }}</strong>
+      {% elif v.level == 'paused' %}<strong class="warn-text">{{ tr("⏸ Wstrzymany") }}</strong>{% elif v.level == 'decide' %}<strong class="warn-text">{{ tr("■ Czeka na decyzję") }}</strong>
+      {% else %}<strong class="warn-text">{{ tr("■ Wyłączony") }}</strong>{% endif %}
+      {% if a.repeat and a.repeat.enabled %}<span class="small muted"> {{ tr("· następny: %(next)s", next=a.repeat.next) }}</span>{% elif a.next %}<span class="small muted"> · {{ a.next }}</span>{% endif %}
+    </p>
+    <dl class="small" style="display:grid;grid-template-columns:max-content 1fr;gap:.15rem .6rem;margin:0 0 .5rem">
+      <dt class="muted">{{ tr("Jak często") }}</dt>
+      <dd style="margin:0">{% if a.repeat %}{{ a.repeat.words }}{% else %}{{ a.plan.rhythm or '—' }}{% endif %}
+        {% if a.plan.rhythm %}<span class="{{ 'ok-text' if recommended else 'muted' }}">{{ '✓ zalecane' if recommended else '(zalecane: ' ~ a.plan.rhythm ~ ')' }}</span>{% endif %}</dd>
+      {% if a.plan.rhythm_why or a.detail %}<dt class="muted">{{ tr("Dlaczego") }}</dt><dd style="margin:0">{{ a.plan.rhythm_why or a.detail }}</dd>{% endif %}
+      <dt class="muted">{{ tr("Etapy") }}</dt>
+      <dd style="margin:0">{% for s in m.steps if s.plan == a.key %}{{ loop.index0 and ', ' or '' }}{{ s.label }}{% else %}–{% endfor %}</dd>
+      {% if a.why %}<dt class="muted">{{ tr("Uwaga") }}</dt><dd style="margin:0">{{ a.why }}</dd>{% endif %}
+    </dl>
+    <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+      {% if v.fix == 'enable' %}
+      <form method="post" action="/harmonogram/{{ a.key }}/automat"><input type="hidden" name="wroc" value="/automaty/{{ m.name }}"><button {{ '' if editable else 'disabled' }}>{{ tr("Włącz z zalecanym rytmem") }}</button></form>
+      {% elif v.fix == 'resume' %}
+      <form method="post" action="/harmonogram/{{ a.key }}/wznow"><button {{ '' if editable else 'disabled' }}>{{ tr("Wznów") }}</button></form>
+      {% endif %}
+      <a class="small" href="/harmonogram#plan-{{ a.key | replace('.', '-') }}">{{ tr("Zmień rytm albo godziny →") }}</a>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<p class="muted">{{ tr("Te teksty nie mają automatów: ich etapy dzieją się po kliknięciu, zaraz po innym etapie albo po decyzji człowieka.") }}</p>
+{% endif %}
+{% endblock %}

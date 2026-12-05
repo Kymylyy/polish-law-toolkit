@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("OCR — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+<h1>{{ tr("OCR") }}</h1>
+<p class="small muted" style="margin:0 0 1rem">{{ act.title[:120] }}</p>
+{% include "_wizualna_wyniki.html" %}
+{% include "_wizualna_wyjasnione.html" %}
+{% set panel_zwijany = true %}
+{% set panel_otwarty = wizualna.needs_run or not wyniki %}
+{% include "_wizualna_panel.html" %}
+{% endblock %}

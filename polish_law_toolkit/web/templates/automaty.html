@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_automaty.html" import sciezka %}
+{% block title %}{{ tr("Automaty — Polskie prawo") }}{% endblock %}
+{% block content %}
+{% include "_zadania_zakladki.html" %}
+{% include "_komunikaty.html" %}
+{% set stoja = items | selectattr('stopped') | list %}
+{% set pytaja = items | selectattr('decision') | selectattr('level', 'equalto', 'decide') | list %}
+<h1>{{ tr("Czy wszystko przetwarza się samo?") }}</h1>
+<p class="lead">{{ tr("Program sam pobiera nowe teksty i sprawdza, czy się nie zmieniły. Poniżej widać, czy to działa; jeśli coś stoi, włączysz to jednym przyciskiem.") }}</p>
+
+{# The answer, then the one button that changes it: the button stays on the page when all is
+   well, quieter, because "what would it switch on" is a fair question on a good day too. #}
+<section class="panel" style="max-width:62rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap" role="{{ 'alert' if stoja else 'status' }}">
+  <div style="flex:1;min-width:18rem">
+    {% if stoja %}
+    <strong class="warn-text">{{ tr("■ Nie działa samo:") }}</strong>
+    {% for m in stoja %}<a href="/automaty/{{ m.name }}">{{ m.label }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+    <div class="small muted">{{ tr("Po kliknięciu nazwy zobaczysz powód i przycisk, który to naprawia.") }}{% if pytaja %} {{ tr("Część czeka na jedną Twoją odpowiedź.") }}{% endif %}</div>
+    {% else %}
+    <strong class="ok-text">{{ tr("● Wszystko, co ma działać samo, działa.") }}</strong>
+    <div class="small muted">{{ tr("Nic nie musisz robić.") }}</div>
+    {% endif %}
+  </div>
+  <form method="post" action="/automaty/wlacz-zalecane"><button class="{{ '' if stoja else 'ghost' }}" {{ '' if editable else 'disabled' }}>{{ tr("Włącz wszystkie zalecane automaty") }}</button></form>
+</section>
+
+
+{% for m in items %}
+<section class="panel" style="max-width:70rem;margin-bottom:.8rem">
+  <h2 style="margin:0;font-size:1.1rem;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap">
+    <a href="/automaty/{{ m.name }}">{{ m.label }}</a>
+    {% if m.level == 'decide' %}<span class="warn-text small">{{ tr("■ czeka na Twoją decyzję") }}</span>
+    {% elif m.stopped %}<span class="warn-text small">{{ tr("■ nie działa samo") }}</span>
+    {% elif m.level == 'packages' %}<span class="ok-text small">{{ tr("● dostaje dane z innego komputera") }}</span>
+    {% else %}<span class="ok-text small">{{ tr("● działa samo") }}</span>{% endif %}
+    <a class="small" href="/automaty/{{ m.name }}" style="margin-left:auto">{{ tr("liczby i rytm →") }}</a>
+  </h2>
+  {{ sciezka(m) }}
+</section>
+{% endfor %}
+<p class="small muted" style="max-width:62rem">{{ tr("Eksport i API nie mają automatów: działają wtedy, gdy ich użyjesz.") }}</p>
+{% endblock %}

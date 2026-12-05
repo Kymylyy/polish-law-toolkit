@@ -1,0 +1,17 @@
+{# The one place a document's kind is drawn.  `rodzaje` is `kinds.KINDS`,
+   registered as a Jinja global in `app.py` - an imported macro cannot see the
+   caller's context, only `env.globals`, so the vocabulary has to live there
+   rather than being passed in every time. #}
+{% macro rodzaj(kind, label=None, title=None, cls='') %}
+{% set k = rodzaje[kind] %}
+<span class="kind kind-{{ kind }}{{ ' ' ~ cls if cls }}" title="{{ title or k.what }}">{{ k.glyph }} {{ label or k.label }}</span>
+{%- endmacro %}
+
+{% macro legenda() %}
+<p class="legend small">
+  {% for key in legend_kinds() %}
+    {% set k = rodzaje[key] %}
+    <span class="kind kind-{{ key }}" title="{{ k.what }} {{ k.do }}">{{ k.glyph }} {{ k.label }}</span>
+  {% endfor %}
+</p>
+{%- endmacro %}

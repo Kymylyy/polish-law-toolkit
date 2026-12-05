@@ -1,0 +1,16 @@
+{# How a stored text is named, in one place.
+
+   `/akt` and `/kontrola` both have to say which of an act's texts the page is
+   about, and both used to compose the sentence themselves - `/kontrola` in its
+   stat-row, `/akt` not at all, which is why the "Kontrola importu" panel there
+   sat above a table of five texts without saying which of the five it had
+   checked. #}
+
+{% macro opis(text, view=none) %}
+  <span class="mono">{{ text.file_name }}</span>
+  {{ text.text_type_label }}{% if text.page_count %}, {{ text.page_count }} s.{% endif %}
+  {%- if view is not none and view.current %} {{ tr("· stan bieżący, bez daty obowiązywania") }}
+{%- elif view is not none and not view.placed %} {{ tr("· inny plik PDF, bez daty obowiązywania") }}
+{%- elif text.valid_from %} {{ tr("· wersja od") }} <span class="mono">{{ text.valid_from }}</span>
+  {%- endif %}
+{% endmacro %}

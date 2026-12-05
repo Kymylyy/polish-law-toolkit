@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Rytm i limity — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_zadania_zakladki.html" %}
+<p class="small" style="margin:0 0 .3rem"><a href="/harmonogram">{{ tr("← rytm i limity") }}</a></p>
+<h1>{{ tr("Limity") }}</h1>
+<p class="lead">{{ tr("Tu ustalasz, ile prac program może wykonywać naraz i czy wolno mu korzystać z internetu. Zmiana działa od następnej pracy.") }}</p>
+
+{% if not editable %}
+  <p class="panel small" style="max-width:52rem">
+{{ tr("Zmienia tu tylko administrator (albo serwer nasłuchujący tylko na tym komputerze), więc strona jest do odczytu.") }}
+</p>
+{% endif %}
+
+<div class="decyzja-karty" style="max-width:62rem">
+<form method="post" action="/ustawienia/kolejka" class="panel" style="margin:0">
+  <h2 style="margin:0 0 .4rem;font-size:1.1rem">{{ tr("Ile naraz") }}</h2>
+  <p>
+    <label for="parallel_jobs"><strong>{{ tr("Zadania naraz") }}</strong></label><br>
+    <input type="number" id="parallel_jobs" name="parallel_jobs" min="1" max="{{ max_jobs }}"
+           value="{{ settings.parallel_jobs }}" {% if not editable %}disabled{% endif %}>
+    <span class="muted small">{% if 'parallel_jobs' in stored %}{{ tr("zapisane tutaj") }}{% else %}{{ tr("domyślne") }}{% endif %}</span><br>
+    <span class="muted small">{{ tr("1 = po kolei; najlepsze, gdy na komputerze pracujesz też nad czymś innym. Każde zadanie zajmuje do ok. 1 GB pamięci, więc podnoś ostrożnie.") }}</span>
+  </p>
+  <p>
+    <label for="api_slots"><strong>{{ tr("Żądania do Sejmu naraz") }}</strong></label><br>
+    <input type="number" id="api_slots" name="api_slots" min="0" max="{{ max_api }}"
+           value="{{ settings.api_slots }}" {% if not editable %}disabled{% endif %}>
+    <span class="muted small">{% if 'api_slots' in stored %}{{ tr("zapisane tutaj") }}{% else %}{{ tr("domyślne") }}{% endif %}</span><br>
+    <span class="muted small">{{ tr("Dla wszystkich zadań razem. 0 = bez limitu.") }}</span>
+  </p>
+  {% if editable %}<p style="margin-bottom:0"><button type="submit">{{ tr("Zapisz") }}</button></p>{% endif %}
+  <details class="small muted" style="margin-top:.6rem">
+    <summary>{{ tr("Dla administratora") }}</summary>
+    <p>{{ tr("Zapisana wartość działa od następnego zadania, bez restartu, w tym serwerze; inne serwery na tej samej bazie wczytają ją po restarcie. Zmienne") }} <code>POLISH_LAW_TOOLKIT_ROWNOLEGLE_ZADANIA</code> i
+      <code>POLISH_LAW_TOOLKIT_API_ROWNOLEGLE</code> {{ tr("są wartością początkową, dopóki niczego tu nie zapiszesz. Pamięć sprawdzisz poleceniem") }} <code>python -m polish_law_toolkit pamiec --sprawdz</code>.</p>
+  </details>
+</form>
+
+<form method="post" action="/ustawienia/kolejka/offline" class="panel" id="offline" style="margin:0">
+  <h2 style="margin:0 0 .4rem;font-size:1.1rem">{{ tr("Tryb offline") }}</h2>
+  <p style="margin:.2rem 0 .6rem">
+    {% if offline_on %}<strong class="warn-text">{{ tr("Włączony:") }}</strong> {{ tr("program niczego nie pobiera z internetu.") }}
+{% else %}<strong class="ok-text">{{ tr("Wyłączony:") }}</strong> {{ tr("program pobiera normalnie.") }}{% endif %}
+  </p>
+  <p class="small muted">{{ tr("Włącz, gdy nie masz sieci. Pobieranie poczeka, a reszta (odczyt zapisanych plików, eksporty, kontrole) działa dalej. Nic nie przepada: po wyłączeniu pobieranie wraca samo.") }}</p>
+  {% if editable %}
+    {% if offline_on %}
+      <input type="hidden" name="offline" value="0">
+      <button type="submit">{{ tr("Wyłącz tryb offline") }}</button>
+    {% else %}
+      <input type="hidden" name="offline" value="1">
+      <button type="submit" class="ghost">{{ tr("Włącz tryb offline") }}</button>
+    {% endif %}
+  {% endif %}
+</form>
+</div>
+{% endblock %}

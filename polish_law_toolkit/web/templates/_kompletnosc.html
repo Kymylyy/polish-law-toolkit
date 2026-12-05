@@ -1,0 +1,75 @@
+{# What this act is missing, on every page of it.
+
+   The application does not work well on an incomplete act - a date resolves to
+   the wrong version, a comparison spans a gap, a rebuild has nothing to
+   start from - and until now it said so on two pages out of a dozen.  A reader
+   could open an act three publications out of date, read it,
+   and see nothing whatsoever to suggest they were reading a stump.
+
+   So the notice goes where the work happens.  It renders nothing at all when
+   the act is complete and freshly reconciled: a banner that is always there is
+   furniture, and furniture is not a warning.
+
+   Inside `header.top` deliberately - the script in `base.html` measures that
+   element into `--header-h`, so a sticky sidebar clears whatever height this
+   turns out to be.  Never in the static export, which has no server to fill a
+   gap from. #}
+{% from "_praca.html" import praca %}
+{% set c = nav.completeness %}
+{% if c and not c.complete %}
+<div class="kompletnosc {{ 'blocking' if c.blocking else '' }}">
+  <div class="bar">
+    <span class="mark" title="{{ 'Braki, przez które niektóre wyniki na stronach tego aktu mogą być błędne — szczegóły w „czego brakuje”.'
+      if c.blocking else 'Braki, przez które wyniki są uboższe, ale nie mylące.' }}">{{
+      '⚠' if c.blocking else '·' }}</span>
+    <span class="what">
+      {% if c.blocking %}{{ tr("Akt niekompletny") }}{% else %}{{ tr("Do uzupełnienia") }}{% endif %}
+    </span>
+    {# A gap somebody has already asked to close says so, instead of naming
+       the gap again.  `assess` is a pure function of one `act_summary` row and
+       cannot see `import_runs` - so without this, pressing the button here and
+       coming back showed the identical chip, as though the click had gone
+       nowhere. #}
+    {% for g in c.gaps[:4] %}
+      {% set job = nav.job_for(g.key) %}
+      {% if job %}{{ praca(job) }}
+      {% else %}
+        <span class="gap {{ g.severity }}" title="{{ g.detail }}">{{ g.label }}</span>
+      {% endif %}
+    {% endfor %}
+    {% if c.gaps | length > 4 %}
+      <span class="gap" title="{% for g in c.gaps[4:] %}{{ g.label }}. {% endfor %}">
+        +{{ c.gaps | length - 4 }}</span>
+    {% endif %}
+    <span style="flex:1"></span>
+    {# One action, the one that closes the most: whatever the first gap needs.
+       Everything else is a click away on `/stan`, which is where
+       the estimates and the confirmations live. #}
+    {# The first gap nothing is already working on: offering the button for a
+       job that is queued starts nothing (`claim_run` refuses it) and reads as
+       a button that does not work.  Per gap, not per act - a download under
+       way says nothing about whether the other source has been read. #}
+    {% set pick = namespace(gap=None) %}
+    {% for g in c.gaps if g.action_field and not pick.gap and not nav.job_for(g.key) %}
+      {% set pick.gap = g %}
+    {% endfor %}
+    {% set first = pick.gap %}
+    {% if first %}
+    {# Asked first where the action deletes something or runs for hours -
+       `Gap.confirm`, the same words the card on `/stan` asks with. #}
+    <form method="post" action="{{ nav.base }}/aktualizuj" style="display:inline"
+          {% if first.confirm %}onsubmit="return confirm('{{ first.confirm }}');"{% endif %}>
+      <input type="hidden" name="{{ first.action_field }}" value="{{ first.action_value }}">
+      {# One gap needs a second field - re-fetching a text we
+         already hold takes `od_nowa`, or the job runs `only_new` and fetches
+         nothing.  See `completeness.Gap.action_extra`. #}
+      {% for name, value in first.action_extra %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button class="ghost small" type="submit">{{ first.action_label }}</button>
+    </form>
+    {% endif %}
+    <a class="small" href="{{ nav.url('/stan') }}#kompletnosc">{{ tr("czego brakuje →") }}</a>
+  </div>
+</div>
+{% endif %}

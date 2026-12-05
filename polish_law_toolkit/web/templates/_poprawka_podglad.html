@@ -1,0 +1,52 @@
+{# The frame as it will read once the recorded corrections are carried in.
+
+   Rendered inside the editor when the file is already in hand, and fetched on
+   its own from `/poprawka/podglad` when it is not - the first read of a long
+   act takes the better part of a minute, and the editor shows everything else
+   in the meantime.  Its own tree rather than `_units.html`: the preview has no
+   row ids, no history and nothing to approve.
+
+   Each provision says whether the corrections make it new or change it, and
+   the provisions they remove are listed, because a preview that differs from
+   the tree above it in one word asks the reviewer to find that word. #}
+
+{% macro drzewo(node) %}
+<div class="unit{{ ' zmiana-' ~ node.change if node.change }}">
+  <span class="u-head">
+    <span class="mono">{{ node.marker }}</span>
+    {%- if node.change == 'new' %} <span class="tag nowa">{{ tr("nowa") }}</span>
+    {%- elif node.change == 'changed' %} <span class="tag zmieniona">{{ tr("zmieniona") }}</span>{% endif %}
+    {%- if node.corrected %} <span class="attn fix" title="{{ tr("tekst wpisany ręcznie") }}">✍</span>{% endif %}
+    {%- if node.heading %} <span class="u-heading">{{ node.heading }}</span>{% endif %}
+  </span>
+  {%- if node.intro %} <span class="u-text">{{ node.intro }}</span>{% endif %}
+  {%- if node.text %} <span class="u-text">{{ node.text }}</span>{% endif %}
+  {% if node.children %}<div class="kids">
+    {% for child in node.children %}{{ drzewo(child) }}{% endfor %}
+  </div>{% endif %}
+  {% if node.outro %}<div class="outro">{{ node.outro }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+<div class="podglad-body">
+{% if preview.unavailable %}
+  <p class="small err">{{ preview.unavailable }}</p>
+{% endif %}
+{% if preview.lapsed %}
+  <p class="small err">{{ tr("Tych poprawek nie da się nanieść:") }}</p>
+  <ul class="small err">
+    {% for fix, why in preview.lapsed %}<li>{{ kind_labels.get(fix.kind, fix.kind) }}: {{ why }}</li>{% endfor %}
+  </ul>
+{% endif %}
+{% if preview.gone %}
+  <p class="small">{{ tr("Po poprawkach zniknie:") }}
+{% for c in preview.gone %}<span class="tag usunieta">{{ c }}</span>{% endfor %}</p>
+{% endif %}
+{% if preview.subtree %}
+  <div class="diff-unit">
+    {% for node in preview.subtree %}{{ drzewo(node) }}{% endfor %}
+  </div>
+{% elif not preview.unavailable %}
+  <p class="small muted">{{ tr("Po poprawkach tego fragmentu już nie ma — poprawka usunęła albo przeniosła przepis, od którego się zaczynał.") }}</p>
+{% endif %}
+</div>

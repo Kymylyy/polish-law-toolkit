@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% from "_karta.html" import karta, akcja %}
+{% from "_praca.html" import praca %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Stan i działania — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+{# Everything this act is made of, and every action that changes it.
+
+   The order of the sections is the distinction the old arrangement never
+   made: what is missing, then what reaches the network, then what the modules
+   build, then what only recomputes files already on disk.
+   A person who wants the text read again should not have to learn which of
+   those a button belongs to by pressing it. #}
+
+<h1>{{ tr("Stan i działania") }}</h1>
+<p class="small muted" style="margin:0 0 .6rem">{{ act.title[:120] }}</p>
+{# ------------------------------------------------------------- główne działanie #}
+{# One dominant action.  The single-artefact buttons below are real but rarely
+   wanted, so they live in the folded "Menu szczegółowe"; what stays out of it
+   is what a reader actually reaches for: fetch and rebuild everything, redo it
+   after the parser changed, and re-ask the source then rebuild. #}
+{% set wszystko = (stan_footer | selectattr('key', 'equalto', 'wszystko') | list | first) %}
+{% set przestarzale = etapy_aktu | selectattr('needs_rerun') | list %}
+{# Where the act stands in the order of the work, where a module knows it.
+   A module that shows the steps leads the page with the next one, so
+   "Pobierz wszystko" is then one of the other ways, not a second big button
+   competing with it - and the folded single actions stay folded. #}
+{% set kroki_modulu = fragments('state_steps') %}
+{% for fragment in kroki_modulu %}{% include fragment %}{% endfor %}
+<section id="glowne" class="panel">
+{% if wszystko %}
+<h2 style="margin-top:0">{{ 'Wszystko naraz' if kroki_modulu else 'Pobierz wszystko' }}</h2>
+<p class="small muted" style="margin:0 0 .8rem">
+{{ tr("%(desc)s Zadania wykonują się same, jedno po drugim; postęp widać w raporcie zadania. %(w)s.", desc=wszystko.desc, w=wszystko.estimate | capitalize) }}
+</p>
+{% set job = nav.job_for_field('wszystko') %}
+{% if job %}{{ praca(job) }}
+{% elif not eksport(request) %}
+<form method="post" action="{{ nav.base }}/aktualizuj"
+      onsubmit="return confirm('{{ wszystko.confirm }}');">
+  <input type="hidden" name="wszystko" value="1">
+  {% if kroki_modulu %}<button type="submit" class="ghost">{{ tr("Pobierz wszystko") }}</button>
+  {% else %}<button type="submit" style="font-size:1.1rem;padding:.7rem 1.4rem">{{ tr("Pobierz wszystko") }}</button>{% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% if not eksport(request) %}
+<div style="margin-top:1.2rem;display:flex;gap:2rem;flex-wrap:wrap">
+  <div>
+    <p class="small" style="margin:0 0 .3rem">
+      {% if not etapy_aktu %}<span class="muted">{{ tr("Nic jeszcze nie przetworzono.") }}</span>
+      {% elif przestarzale %}<span class="uwaga">{{ tr("%(w)s z %(w2)s etapów powstało starszą albo nieznaną wersją programu:", w=przestarzale | length, w2=etapy_aktu | length) }}</span>
+        {% for e in przestarzale %}{{ e.label | lower }}{% if not loop.last %}, {% endif %}{% endfor %}.
+      {% else %}<span class="ok-mark">✓</span> {{ tr("Wszystkie etapy powstały aktualną wersją programu.") }}{% endif %}
+    </p>
+    <form method="post" action="{{ nav.url('/aktualizuj') }}">
+      <input type="hidden" name="przetworz" value="wszystko">
+      <input type="hidden" name="tylko_przestarzale" value="1">
+      <button type="submit" class="ghost small" {% if not przestarzale %}disabled{% endif %}>{{ tr("Przetwórz od nowa (program się zmienił)") }}</button>
+    </form>
+    <p class="small muted" style="margin:.3rem 0 0">{{ tr("⟳ nic nie pobiera z internetu.") }}</p>
+  </div>
+  {% for fragment in fragments('state_main') %}{% include fragment %}{% endfor %}
+</div>
+{% endif %}
+</section>
+
+{# What we hold, at a glance: the cards' own state lines, no buttons. #}
+{% set c = nav.completeness %}
+<section id="podsumowanie" class="panel">
+<h2 style="margin-top:0">{{ tr("Co mamy") }}</h2>
+<p class="small" style="margin:0 0 .6rem">
+  {% if c and not c.complete %}<span class="uwaga">{{ tr("Czegoś brakuje") }}</span>
+{{ tr("(%(w)s), zobacz", w=c.gaps | length) }} <a href="#kompletnosc">{{ tr("Czego brakuje") }}</a>.
+  {% else %}<span class="ok-mark">✓</span> {{ tr("Komplet: wszystko, co ELI wymienia przy tym akcie, jest pobrane i przetworzone.") }}{% endif %}
+</p>
+<table class="small wrap">
+  <tbody>
+  {% for g in stan_groups %}{% for m in g.items %}
+  <tr><td>{{ m.title }}</td><td>{{ m.state }}{% if m.warn %} <span class="badge warn">{{ m.warn }}</span>{% endif %}</td></tr>
+  {% endfor %}{% endfor %}
+  </tbody>
+</table>
+</section>
+
+<details id="szczegoly" class="panel"{% if c and not c.complete and not kroki_modulu %} open{% endif %}>
+<summary><strong>{{ tr("Więcej działań") }}</strong>
+  <span class="small muted">{{ tr("— braki, przetwarzanie etapami, ostatnie zadania") }}</span></summary>
+<p class="small muted" style="margin:.8rem 0 .3rem">
+  {% for fragment in fragments('state_intro') %}{% include fragment %}{% endfor %}
+</p>
+<p class="legenda-akcji small muted">
+  <span title="{{ tr("Pobiera pliki z serwisu Sejmu. Może się nie udać, gdy serwis nie odpowiada.") }}">{{ tr("⇣ sieć") }}</span>
+  <span title="{{ tr("Przelicza pliki zapisane na dysku. Nic nie pobiera.") }}">{{ tr("⟳ lokalnie") }}</span>
+  <span title="{{ tr("Kasuje dane. Nie da się cofnąć.") }}">{{ tr("⚠ nieodwracalne") }}</span>
+</p>
+
+{% if not eksport(request) %}
+<div class="stan-group" id="stan-od-nowa">
+  <h2>{{ tr("Wszystko od nowa") }}</h2>
+  <p class="small muted">{{ tr("Pobiera każdy plik jeszcze raz i przetwarza od nowa.") }}</p>
+  <form method="post" action="{{ nav.base }}/aktualizuj"
+        onsubmit="return confirm('Pobrać wszystko od nowa? Przy dużej ustawie to godziny pracy.');">
+    <input type="hidden" name="wszystko" value="1">
+    <input type="hidden" name="od_nowa" value="1">
+    <button type="submit" class="ghost small">{{ tr("Pobierz wszystko od nowa") }}</button>
+  </form>
+</div>
+{% endif %}
+
+{# ------------------------------------------------------------ czego brakuje #}
+{# First, because "czego brakuje →" on every act page lands here.  The strip in
+   the header shows four gaps and one button; this is the same assessment in
+   full, with the button each gap actually needs. #}
+<section id="kompletnosc" class="panel">
+<h2 style="margin-top:0">{{ tr("Czego brakuje") }}</h2>
+{% set c = nav.completeness %}
+{% if c and not c.complete %}
+<p class="small muted" style="margin:0 0 1rem">
+  {% if c.blocking %}{{ tr("Czerwone braki mogą psuć wyniki na innych stronach tego aktu.") }}{% endif %}
+</p>
+<ul class="braki">
+  {% for g in c.gaps %}
+  {% set job = nav.job_for(g.key) %}
+  <li>
+    <span class="gap {{ g.severity }}">{{ g.label }}</span>
+    <span class="small muted">{{ g.detail }}</span>
+    {% if job %}{{ praca(job) }}
+    {% elif g.action_field and not eksport(request) %}
+    <form method="post" action="{{ nav.base }}/aktualizuj" style="display:inline"
+          {% if g.confirm %}onsubmit="return confirm('{{ g.confirm }}');"{% endif %}>
+      <input type="hidden" name="{{ g.action_field }}" value="{{ g.action_value }}">
+      {# One gap needs a second field - re-fetching a text we
+         already hold takes `od_nowa`, or the job runs `only_new` and fetches
+         nothing.  See `completeness.Gap.action_extra`. #}
+      {% for name, value in g.action_extra %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button class="ghost small" type="submit">{{ g.action_label }}</button>
+    </form>
+    {% elif not g.action_field %}
+    {# Three gaps have no button on purpose: the work is somebody reading, not
+       a job.  Saying so beats an empty cell that reads as an oversight. #}
+    <span class="small muted">{{ tr("— sprawdź ręcznie:") }}
+<a href="{{ nav.url('/przeglad') }}">{{ tr("Do przejrzenia →") }}</a></span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="small"><span class="ok-mark">✓</span> {{ tr("Komplet: wszystko, co ELI wymienia przy tym akcie, jest pobrane i przetworzone.") }}</p>
+{% endif %}
+</section>
+
+{# ---------------------------------------------------------------- pobieranie #}
+<section id="pobieranie" class="panel">
+<h2 style="margin-top:0">{{ tr("Pobieranie z ELI") }} <span class="small muted">{{ tr("⇣ sieć") }}</span></h2>
+<p class="small muted" style="margin:0 0 1rem">
+{{ tr("Pobiera pliki z serwisu Sejmu; każdy rodzaj dokumentu osobno. Nie przelicza tego, co już jest (od tego jest „Przetwarzanie od nowa” niżej).") }}
+</p>
+{# The two act-wide cards first.  They were a footer because neither belongs to
+   one rodzaj, which a reader took to mean they were an afterthought - and
+   "pobierz wszystko", the button somebody looking for exactly this arrives
+   wanting, was the last thing on the page. #}
+<div class="stan-group" id="stan-caly-akt">
+  <h2>{{ tr("Cały akt naraz") }}</h2>
+  {% for m in stan_footer %}{{ karta(m, nav, request) }}{% endfor %}
+</div>
+{% for g in stan_groups if not g.apart %}
+<div class="stan-group" id="stan-{{ g.kind }}">
+  <h2>{{ rodzaje_.rodzaj(g.kind, g.title) }}</h2>
+  {# Once held, the tekst ujednolicony has a page of its own, with the versions
+     the source has served and the button that asks the source: not a card here.
+     Until it is held the card stays, because it is what names the gap and
+     offers the first fetch. #}
+  {% for m in g.items if not (m.key == 'ujednolicony' and nav.summary and nav.summary.unified_text_id) %}{{ karta(m, nav, request) }}{% endfor %}
+  {% if g.kind == 'urzedowy' and nav.summary and nav.summary.unified_text_id %}
+  <p class="small muted" style="margin:.4rem 0 1rem">
+{{ tr("Tekst ujednolicony Kancelarii Sejmu jest czytany i sprawdzany osobno:") }}
+<a class="obszar-przejscie" style="margin-left:.4rem"
+       href="/ujednolicone/{{ nav.act.publisher }}/{{ nav.act.year }}/{{ nav.act.position }}/zrodlo">{{ tr("aktualność u źródła →") }}</a>
+  </p>
+  {% endif %}
+</div>
+{% endfor %}
+</section>
+
+{% for fragment in fragments('state_sections') %}{% include fragment %}{% endfor %}
+
+{% include "_wizualna_panel.html" %}
+
+{# ------------------------------------------------------------- przetwarzanie #}
+<section id="przetwarzanie" class="panel">
+<h2 style="margin-top:0">{{ tr("Przetwarzanie od nowa") }}
+<span class="small muted">{{ tr("⟳ lokalnie") }}</span></h2>
+<p class="small muted" style="margin:0 0 1rem">
+  <strong>{{ tr("Nic nie pobiera.") }}</strong> {{ tr("Przetwarza zapisane pliki aktualną wersją programu. Tabela pokazuje, którą wersją powstał każdy etap. „Nieznana” to wynik sprzed zapisywania wersji, nie wynik poprawny.") }}
+</p>
+{% if etapy_aktu %}
+<table class="small wrap">
+  <thead>
+    <tr><th>{{ tr("Etap") }}</th><th>{{ tr("Stan") }}</th><th>{{ tr("Wersja programu") }}</th><th>{{ tr("Zakres") }}</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for e in etapy_aktu %}
+    <tr>
+      <td>{{ e.label }}</td>
+      <td>
+        {%- if e.status == 'aktualna' %}<span class="ok-mark">{{ tr("aktualna") }}</span>
+        {%- elif e.status == 'nieaktualna' %}<span class="uwaga">{{ tr("nieaktualna") }}</span>
+        {%- elif e.status == 'nieznana' %}<span class="uwaga">{{ tr("nieznana") }}</span>
+        {%- else %}<span class="muted">{{ tr("nic jeszcze nie powstało") }}</span>{% endif %}
+      </td>
+      <td>
+        {%- if e.recorded %}
+          {%- for v in e.recorded %}{{ wersja_skryptu(v, e.current) }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {%- else %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td class="muted">
+        {#- "4 wersje", not "4 × wersja": the scope is a noun, and a count
+            in front of a Polish noun has to agree with it. -#}
+        {%- if e.total %}{% if e.scope_forms %}{{ plural(e.total, *e.scope_forms) }}{% else %}{{ e.total }} × {{ e.scope }}{% endif %}{% else %}—{% endif %}
+      </td>
+      <td>
+        {% if e.needs_rerun and not eksport(request) %}
+        {# A stage that can lose a person's work (`provenance.DESTRUCTIVE`)
+           says what it would lose in `confirm`.  Everywhere else on this page
+           an action that deletes something asks first, and this one did not. #}
+        <form method="post" action="{{ nav.url('/aktualizuj') }}" style="display:inline"
+              {% if e.confirm %}onsubmit="return confirm('{{ e.confirm }}');"{% endif %}>
+          <input type="hidden" name="przetworz" value="{{ e.stage }}">
+          <button class="ghost small" type="submit"
+                  title="{{ skutek(e.status, e.note) }}">{{ tr("przetwórz ten etap →") }}</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% if e.status in ('nieaktualna', 'nieznana') %}
+    {# The sentence differs by what is *known*, not only by what it costs:
+       "zapisano starszą wersją" is a claim, and over a row whose stamp is
+       missing it would be a false one.  See `provenance.consequence`. #}
+    <tr><td></td><td colspan="4" class="small muted">{{ skutek(e.status, e.note) }}</td></tr>
+    {% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if not eksport(request) %}
+<div class="row-actions" style="margin-top:.8rem">
+  <form method="post" action="{{ nav.url('/aktualizuj') }}">
+    <input type="hidden" name="przetworz" value="wszystko">
+    <input type="hidden" name="tylko_przestarzale" value="1">
+    <button type="submit">{{ tr("Przetwórz to, co nieaktualne") }}</button>
+  </form>
+  {# The endpoint has always taken this - `only_stale=False` is its default -
+     and no form has ever sent it.  Which left the honest answer to "the
+     stamps look fine and the result still looks wrong" outside the interface
+     entirely, on the command line. #}
+  <form method="post" action="{{ nav.url('/aktualizuj') }}"
+        onsubmit="return confirm('Przetworzyć wszystkie etapy od nowa, także te aktualne? Dla długiej ustawy to godziny pracy w tle.');">
+    <input type="hidden" name="przetworz" value="wszystko">
+    <button type="submit" class="ghost">{{ tr("Przetwórz wszystko od nowa") }}</button>
+  </form>
+</div>
+<p class="small muted" style="margin:.5rem 0 0">
+{{ tr("Pierwszy pomija etapy już aktualne; drugi powtarza wszystkie (gdy wynik wygląda źle mimo aktualnych wersji).") }}
+{% if etapy_aktu | selectattr('confirm') | list %}{{ tr("Etap, który może skasować Twoje rozstrzygnięcia, uruchamia się osobno, przyciskiem w jego wierszu.") }}{% endif %}
+  {# What each such stage would lose, in the words the stage itself gives. #}
+  {% for e in etapy_aktu if e.confirm %}{{ e.confirm }} {% endfor %}
+</p>
+{% endif %}
+{% else %}
+<p class="small muted">{{ tr("Nic jeszcze nie powstało.") }}</p>
+{% endif %}
+</section>
+
+{# --------------------------------------------------------------------- biegi #}
+{% if ostatnie_zadania and not eksport(request) %}
+<section id="zadania" class="panel">
+<h2 style="margin-top:0">{{ tr("Ostatnie zadania na tym akcie") }}</h2>
+
+<table class="small wrap">
+  <thead><tr><th>{{ tr("Zadanie") }}</th><th>{{ tr("Stan") }}</th><th>{{ tr("Kiedy") }}</th><th></th></tr></thead>
+  <tbody>
+    {% for r in ostatnie_zadania %}
+    <tr>
+      <td>{{ r.title }}</td>
+      <td>{% set s = run_status(r.status) %}<span class="{{ s[1] }}">{{ s[0] }}</span>{% if r.progress %}
+        <span class="small muted">— {{ r.progress }}</span>{% endif %}</td>
+      <td class="muted">{{ (r.started_at or '')[:16] | replace('T', ' ') }}</td>
+      <td><a class="small" href="/importy/{{ r.id }}">{{ tr("raport →") }}</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</section>
+{% endif %}
+
+</details>
+<script>
+  /* Deep links (#pobieranie, #stan-<karta> ...) point inside the
+     folded menu; open it when the address names something in it. */
+  (function () {
+    var d = document.getElementById('szczegoly');
+    function open() {
+      var h = location.hash.slice(1);
+      if (!h || h === 'glowne') return;
+      var t = document.getElementById(h);
+      if (t && d.contains(t)) { d.open = true; t.scrollIntoView(); }
+    }
+    open(); window.addEventListener('hashchange', open);
+  })();
+</script>
+
+{% endblock %}

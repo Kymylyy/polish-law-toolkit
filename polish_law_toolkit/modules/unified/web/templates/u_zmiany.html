@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_u_zmiana.html" as zm %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Zmiany od %(od)s — %(display_address)s", od=od, display_address=act.display_address) }}{% endblock %}
+{% block content %}
+{% include "_version_bar.html" %}
+
+<h1>{{ tr("Zmiany od %(od)s", od=od) }}</h1>
+<p class="small muted">
+{{ tr("Tekst ujednolicony w trybie zmian śledzonych:") }} <del class="zm-del">{{ tr("tak jest skreślone") }}</del> {{ tr("to brzmienie, które przestaje obowiązywać,") }} <ins class="zm-ins">{{ tr("tak podkreślone") }}</ins> {{ tr("to brzmienie, które zaczyna. Przy każdej zmianie stoi data i akt, który to ogłasza, z noty Kancelarii Sejmu. Zmiany z datą wcześniejszą niż %(od)s są już wliczone w tekst.", od=od) }}
+</p>
+
+<form class="stat-row" method="get" action="{{ base }}/zmiany" style="gap:.8rem;align-items:center">
+  {% if view.text and nav.u.ordinal %}<input type="hidden" name="wersja" value="{{ nav.u.ordinal }}">{% endif %}
+  <label>{{ tr("Zmiany od dnia") }} <input type="date" name="od" value="{{ od }}"></label>
+  <label><input type="checkbox" name="tylko" value="1" {{ 'checked' if tylko }}> {{ tr("tylko zmienione przepisy") }}</label>
+  <button type="submit">{{ tr("Pokaż") }}</button>
+</form>
+
+<div class="panel" style="margin-top:1rem">
+  <strong>{{ plural(total, "zmieniony przepis", "zmienione przepisy", "zmienionych przepisów") }}</strong>
+  {% if undated %}· <span class="uwaga">{{ plural(undated, "bez daty w nocie", "bez daty w nocie", "bez daty w nocie") }}</span>{% endif %}
+  {% if sources %}
+  <ul class="small" style="margin:.5rem 0 0">
+    {% for s in sources %}
+    <li>{{ tr("od %(date)s", date=s.date) }}{% if s.act_eli %} — <a href="{{ s.act_url }}" target="_blank" rel="noopener">{{ s.act_label }}</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% elif not total %}
+  <p class="small muted" style="margin:.5rem 0 0">{{ tr("W tym tekście nic nie zmienia się od %(od)s.", od=od) }}</p>
+  {% endif %}
+</div>
+
+{% set zmiany_selektor = ".zm-ma" %}
+{% include "_skok_zmian.html" %}
+<div class="panel act-text zm-tekst" style="margin-top:1rem">
+  {% for item in items %}{{ zm.render(item, nav) }}{% endfor %}
+</div>
+<style>
+  .zm-del { color: #b3261e; text-decoration: line-through; background: rgba(179,38,30,.08); }
+  .zm-ins { color: #1b6e3c; text-decoration: underline; background: rgba(27,110,60,.10); }
+  .zm-nota { margin: .15rem 0 .4rem; padding-left: .6rem; border-left: 3px solid #d9a441; }
+  .zm-tekst .unit > del, .zm-tekst .unit > ins { display: inline; }
+</style>
+{% endblock %}

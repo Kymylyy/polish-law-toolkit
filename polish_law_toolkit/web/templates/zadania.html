@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Kolejka — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_zadania_zakladki.html" %}
+<h1>{{ tr("Kolejka") }}</h1>
+<p class="lead">{{ tr("Tu widać, nad czym program teraz pracuje i co zrobi potem. Wykonuje to sam, po kolei, więc nic nie musisz robić. Pracę zleconą przez pomyłkę możesz zatrzymać.") }}</p>
+
+{% if bez_procesu %}
+<p class="panel" style="max-width:62rem" role="status">
+{{ tr("Ten serwer nie miał procesu tego zadania, więc zamknął jego połączenia z bazą. Jeśli zadanie działa w innym serwerze i po minucie nadal pracuje, zatrzymaj je tam.") }}
+</p>
+{% endif %}
+<div style="max-width:62rem" id="kolejka">
+  {% include "_zadania.html" %}
+</div>
+
+
+{% if not eksport(request) %}
+<script>
+/* Replaces the queue in place, and reloads nothing - the same idiom
+   `importy.html` uses, and for the same reason: a reload on a timer is what
+   used to take a reviewer's half-typed correction with it. */
+(function () {
+  var box = document.getElementById("kolejka");
+  var timer = null;
+  function tick() {
+    /* Not while somebody is in there.  The swap replaces every node in the
+       box, and a button replaced between mousedown and mouseup is a button
+       that was never pressed - which on this page means a job that was not
+       stopped.  A button takes focus on mousedown, so `activeElement` catches
+       exactly that moment; the queue is five seconds stale and nothing worse. */
+    var held = document.activeElement;
+    if (held && held !== document.body && box.contains(held)) {
+      /* A button left focused after a cancelled confirm() used to freeze the
+         queue until the person clicked elsewhere; only a button actually
+         being pressed (:active) holds the refresh back. */
+      if (held.matches(":active")) { return schedule(); }
+      held.blur();
+    }
+    fetch(window.location.pathname + "?fragment=1",
+          {headers: {"Accept": "text/html"}})
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (html) {
+        if (html !== null) {
+          /* The swap would fold every group the person opened. */
+          var open = Array.prototype.map.call(
+            box.querySelectorAll("details[open][data-grupa]"), function (d) { return d.dataset.grupa; });
+          box.innerHTML = html;
+          open.forEach(function (key) {
+            var d = box.querySelector('details[data-grupa="' + key + '"]');
+            if (d) { d.open = true; }
+          });
+        }
+        schedule();
+      })
+      .catch(schedule);
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(tick, 5000); }
+  schedule();
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keeps polish_law_toolkit/build_commit.py in step with main; see scripts/zapisz-commit.py.
+root=$(git rev-parse --show-toplevel)
+if [ "$(python3 "$root/scripts/zapisz-commit.py")" = "changed" ]; then
+  git add "$root/polish_law_toolkit/build_commit.py"
+fi

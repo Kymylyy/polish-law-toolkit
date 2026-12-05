@@ -1,0 +1,39 @@
+{# What the program explained on the OCR's word alone (K18.1): the picture read
+   by OCR, not the file.  Not ticked by the program - OCR is a reader with
+   faults of its own, so what is explained on its word waits for a person.
+   It stands on the OCR tab and nowhere else: it was a block on the
+   "Wyjaśnione przez program" card of `/roznice`, counted into that card, and
+   a reader looking at differences of the import was handed a verdict of a
+   different reader.
+
+   Needs `ocr_wyjasnione` (`routes.review._ocr_explained_view`), `nav`. #}
+{% if ocr_wyjasnione and ocr_wyjasnione.total %}
+<section class="panel" id="wyjasnione-ocr" style="margin-top:1rem">
+  <h2 style="margin-top:0">{{ tr("Wyjaśnione na podstawie odczytu z obrazu — %(total)s", total=ocr_wyjasnione.total) }}</h2>
+  <p class="small muted">{{ tr("Poniższe słowa i liczby OCR odczytał inaczej, niż stoją w zapisanym tekście, a program uznał to za pomyłkę samego OCR. OCR też się myli, więc to wyjaśnienie nikogo nie zwalnia z oceny:") }} <strong>{{ tr("zatwierdza je dopiero człowiek") }}</strong>{{ tr(". Zapisany tekst nie został w żaden sposób zmieniony.") }}</p>
+  {% for g in ocr_wyjasnione.groups %}
+  <p class="small"><strong>{{ g.total }}×</strong> {{ g.reason }}
+    <span class="muted">{{ tr("(strony: %(w)s", w=g.pages[:12] | join(', ')) }}{% if g.pages|length > 12 %}…{% endif %})</span></p>
+  <ul class="small">
+    {% for e in g.examples %}
+    <li><a href="{{ nav.url('/strona/' ~ e.page) }}">{{ tr("strona %(page)s", page=e.page) }}</a>{% if e.citation %} <span class="muted">({{ e.citation }})</span>{% endif %}{{ tr(": OCR przeczytał „") }}<span class="mono">{{ e.ocr }}</span>{{ tr("”, w tekście stoi „") }}<span class="mono">{{ e.stored[:90] }}</span>”</li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  {% if tryb_ocen(request) != 'brak' %}
+  <form class="check-link search" method="post"
+        action="{{ nav.url('/kontrola/kontrola-' ~ ('cofnij' if ocr_wyjasnione.approved_at else 'zbadana')) }}">
+    <input type="hidden" name="fingerprint" value="{{ ocr_wyjasnione.fingerprint }}">
+    <input type="hidden" name="name" value="visual_ocr_explained">
+    <input type="hidden" name="back" value="{{ nav.url('/wizualna') }}">
+    {% if ocr_wyjasnione.approved_at %}
+      <span class="badge ok">{{ tr("zatwierdzone %(w)s", w=ocr_wyjasnione.approved_at[:16] | replace("T", " ")) }}</span>
+      <button class="ghost small" type="submit">{{ tr("cofnij zatwierdzenie") }}</button>
+    {% else %}
+      <button class="ghost small" type="submit"
+              title="{{ tr("Potwierdzasz, że te słowa to pomyłki OCR, a nie braki w tekście. Zatwierdzenie dotyczy dokładnie tej listy.") }}">{{ tr("zatwierdź wyjaśnienia z OCR") }}</button>
+    {% endif %}
+  </form>
+  {% endif %}
+</section>
+{% endif %}

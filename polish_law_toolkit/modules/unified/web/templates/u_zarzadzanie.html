@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Zarządzanie biblioteką — Polskie akty prawne") }}{% endblock %}
+{% block content %}
+
+<p class="small"><a href="/ujednolicone">{{ tr("← Polskie akty prawne") }}</a></p>
+<h1>{{ tr("Zarządzanie biblioteką") }}</h1>
+<p class="muted small" style="margin:.2rem 0 .8rem">
+{{ tr("Działania na wszystkich aktach naraz. Aktów: %(held)s, w tym ulubionych: %(favorites)s. Jeden akt obsłużysz w jego wierszu na liście.", held=held, favorites=favorites) }}
+</p>
+{% from "_plan.html" import automat %}
+{% set _plan = plan_automat("unified.sprawdzanie") %}{% if _plan %}{{ automat(_plan, "/ujednolicone") }}{% endif %}
+<details class="panel narzedzia" open>
+  <summary><strong>{{ tr("Sprawdzanie u źródła") }}</strong>
+    <span class="small muted">
+      {% if schedule.enabled %}{{ tr("co %(w)s h", w=schedule.hours | liczba) }}{% if schedule.last_finished_at %} {{ tr("· ostatnio %(w)s", w=schedule.last_finished_at[:16] | replace("T", " ")) }}{% endif %}
+      {% elif schedule.delegated %}{{ tr("kieruje kolejka pobierania") }}
+{% else %}{{ tr("automatyczne sprawdzanie wyłączone") }}{% endif %}
+      {% if schedule.running and running %}{{ tr("· trwa") }}{% endif %}
+      {% if schedule.late %}{{ tr("· zalega") }}{% endif %}
+      {% if waiting %}{{ tr("· czeka na odczyt: %(waiting)s", waiting=waiting) }}{% endif %}
+    </span></summary>
+  <p class="small" style="margin:.2rem 0 .6rem">
+    {% if schedule.enabled %}
+{{ tr("Co %(w)s h · ostatnio:", w=schedule.hours | liczba) }}
+{% if schedule.last_finished_at %}<span class="mono">{{ schedule.last_finished_at[:16] | replace("T", " ") }}</span>
+        {%- set stats = (last_sweep.stats_json | fromjson) if last_sweep else None %}
+        {% if stats is mapping %}
+          {{ tr("(aktów: %(a)s, nowych wersji: %(v)s, błędów: %(e)s)", a=stats.get('aktów sprawdzonych', 0), v=stats.get('nowych wersji', 0), e=stats.get('błędów', 0)) }}
+        {% endif %}
+      {% else %}{{ tr("jeszcze nie było") }}{% endif %}
+{{ tr("· następne ok.") }} <span class="mono">{{ schedule.next_due.strftime('%Y-%m-%d %H:%M') if schedule.next_due else 'wkrótce' }}</span>
+      {% if schedule.running and running %}· <span class="badge">{{ tr("trwa —") }} <a href="/importy/{{ running.id }}">{{ tr("szczegóły") }}</a></span>{% endif %}
+      {% if schedule.late %}· <span class="badge warn">{{ tr("spóźnione o %(w)s h", w=schedule.overdue_hours | round | int) }}</span>{% endif %}
+    {% elif schedule.delegated %}
+{{ tr("Sprawdzaniem tekstów kieruje kolejka pobierania masowego (ulubione co 12 h, reszta co 24 h); jej stan jest w Ustawieniach. Ręcznie:") }} <span class="mono">{{ tr("python -m polish_law_toolkit ujednolicone sprawdz") }}</span>.
+    {% else %}
+{{ tr("Automatyczne sprawdzanie jest wyłączone (") }}<span class="mono">{{ tr("POLISH_LAW_TOOLKIT_SPRAWDZAJ_U_CO_GODZIN=0") }}</span>{{ tr("). Sprawdzisz przyciskiem albo w terminalu:") }} <span class="mono">{{ tr("python -m polish_law_toolkit ujednolicone sprawdz") }}</span>.
+    {% endif %}
+  </p>
+  <p class="small muted" style="margin:0 0 .6rem">
+{{ tr("Sprawdzenie pobiera PDF każdego aktu (kilkaset MB), bo źródło nie podaje daty zmiany. Nowy plik jest zapisywany i odczytywany.") }}
+</p>
+  <form method="post" action="/ujednolicone/sprawdz" style="display:inline">
+    <button type="submit">{{ tr("Sprawdź teraz") }}</button>
+  </form>
+  <form method="post" action="/ujednolicone/odczytaj" style="display:inline">
+    <button type="submit" {{ 'disabled' if not waiting }}>{{ tr("Odczytaj czekające (%(waiting)s)", waiting=waiting) }}</button>
+  </form>
+</details>
+
+<details class="panel narzedzia" open>
+  <summary><strong>{{ tr("Odczyt PDF-ów od nowa (po aktualizacji programu)") }}</strong>
+    <span class="small muted">{{ tr("wersja %(version)s · do odczytu: %(wszystkie)s", version=etapy.tekst.version, wszystkie=outdated.wszystkie) }}{% if outdated.ulubione != outdated.wszystkie %} {{ tr("(w tym ulubione: %(ulubione)s)", ulubione=outdated.ulubione) }}{% endif %}</span></summary>
+  <p class="small muted" style="margin:.2rem 0 .6rem">
+{{ tr("Czyta zapisane pliki nowszą wersją programu. Nic nie pobiera. Akty już odczytane tą wersją są pomijane.") }}
+</p>
+  <form method="post" action="/ujednolicone/odczytaj-ponownie" style="display:inline">
+    <input type="hidden" name="zakres" value="ulubione">
+    <button type="submit" {{ 'disabled' if not outdated.ulubione }}>{{ tr("Odczytaj ulubione (%(ulubione)s)", ulubione=outdated.ulubione) }}</button>
+  </form>
+  <form method="post" action="/ujednolicone/odczytaj-ponownie" style="display:inline">
+    <input type="hidden" name="zakres" value="wszystkie">
+    <button type="submit" {{ 'disabled' if not outdated.wszystkie }}>{{ tr("Odczytaj wszystkie (%(wszystkie)s)", wszystkie=outdated.wszystkie) }}</button>
+  </form>
+</details>
+
+{% if notice and notice.startswith('zdjeto-') %}<p class="panel" role="status">{{ tr("Zdjęto oznaczenia ulubionych: %(w)s.", w=notice[7:] if notice[7:].isdigit() else 0) }}</p>{% endif %}
+
+<details class="panel narzedzia" open>
+  <summary><strong>{{ tr("Akty do uwagi") }}</strong>
+    <span class="small muted">{{ tr("sprawdzono %(checked_acts)s · do uwagi: %(check_problem_total)s", checked_acts=checked_acts, check_problem_total=check_problem_total) }}</span></summary>
+  {% if check_problems %}
+  <p class="small muted" style="margin:.2rem 0 .6rem">{{ tr("Akty, przy których sprawdzanie coś zgłosiło (w terminalu:") }} <span class="mono">{{ tr("ujednolicone stan") }}</span>).</p>
+  <table class="small">
+    <thead><tr><th>{{ tr("Akt") }}</th><th>{{ tr("Ostatnie sprawdzenie") }}</th><th>{{ tr("Stan") }}</th></tr></thead>
+    <tbody>{% for p in check_problems %}
+      <tr><td><a href="/ujednolicone/{{ p.eli }}"><span class="mono">{{ p.eli }}</span></a> {{ p.title }}</td>
+          <td class="mono">{{ p.when or '—' }}</td><td>{{ p.what }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% if check_problem_total > check_problems | length %}<p class="small muted">{{ tr("Pokazano %(w)s z %(check_problem_total)s.", w=check_problems | length, check_problem_total=check_problem_total) }}</p>{% endif %}
+  {% else %}
+  <p class="small"><span class="badge ok">{{ tr("w porządku") }}</span> {{ tr("Wszystkie akty sprawdzone.") }}</p>
+  {% endif %}
+</details>
+
+<details class="panel narzedzia" open>
+  <summary><strong>{{ tr("Ulubione: skąd się wzięły") }}</strong>
+    <span class="small muted">{{ tr("%(favorites)s aktów", favorites=favorites) }}</span></summary>
+  {% if by_source %}
+  <ul class="small">
+    {% for key, n in by_source.items() %}<li>{{ source_names.get(key, key) }}: <strong>{{ n }}</strong>
+      <form method="post" action="/ujednolicone/ulubione/zdejmij-zrodlo" style="display:inline">
+        <input type="hidden" name="zrodlo" value="{{ key }}">
+        <button class="ghost small" type="submit" title="{{ tr("Zdejmuje gwiazdkę z tych aktów.") }}">{{ tr("Zdejmij wszystkie") }}</button>
+      </form></li>{% endfor %}
+  </ul>
+  {% else %}<p class="small muted">{{ tr("Brak ulubionych.") }}</p>{% endif %}
+</details>
+
+<p class="small muted" style="margin-top:1rem">
+{{ tr("Plany i cykle wszystkich modułów są na stronie") }} <a href="/harmonogram">{{ tr("Harmonogram") }}</a>.
+</p>
+
+{% endblock %}

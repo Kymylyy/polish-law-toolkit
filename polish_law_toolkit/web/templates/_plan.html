@@ -1,0 +1,77 @@
+{# One look for the control block of every module's own page, and for the schedule page's rows.
+   `tryb(label, tip, mode)` is the badge AUTO / RĘCZNE / PO ZDARZENIU; `plan_stan(p)` is the line
+   "Stan / Harmonogram" a module page opens with, from `plans.view.rows`. #}
+{% macro tryb(label, tip, mode) -%}
+<span class="badge tryb {{ 'ok' if mode == 'auto' else 'after' if mode == 'after' else '' }}" title="{{ tip }}">{{ label }}</span>
+{%- endmacro %}
+
+{# The same answer on every page, from `plans.view.verdict`: does it run by itself, what is
+   missing, the checklist, and the one button that switches on what a person would have to. #}
+{% macro automat(p, wroc, editable=true) %}
+{% set v = p.verdict %}
+<div class="panel automat {{ v.level }}" role="status">
+  <strong>{{ {'ok': '✔', 'stop': '■', 'paused': '⏸', 'hand': '☝', 'decide': '■', 'packages': '●'}[v.level] }} {{ v.text }}</strong>
+  {# The checklist only while something on it is missing: under "Działa samo" a list of ticks
+     was one more box to read that told nothing new. #}
+  {% if p.needs and v.level not in ('ok', 'packages') %}
+  <ul class="small" style="margin:.4rem 0 0 1.2rem;padding:0;list-style:none">
+    {% for n in p.needs %}
+    <li>{{ '✔' if n.ok else '✖' }} {{ n.label }}{% if not n.ok and n.how %} — <span class="muted">{{ n.how }}</span>{% endif %}{% if not n.ok and n.link %} <a href="{{ n.link }}">{{ tr("gdzie →") }}</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if p.plan.module and p.verdict.level != 'hand' %}<p class="small" style="margin:.4rem 0 0"><a href="/automaty/{{ p.plan.module }}">{{ tr("Etapy i zalecany rytm →") }}</a></p>{% endif %}
+  {% if editable and v.fix == 'enable' %}
+  <form method="post" action="/harmonogram/{{ p.key }}/automat" style="margin:.5rem 0 0">
+    <input type="hidden" name="wroc" value="{{ wroc }}"><button>{{ tr("Włącz automat") }}</button></form>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro plan_stan(p, wroc='') %}
+{# Where nothing is missing, the verdict is the first line of the one state panel; the separate
+   box with its checklist and button is for a plan a person has to do something about.  Two
+   panels saying "works" and "AUTO, ready" one under the other were the same answer twice. #}
+{% set quiet = p.verdict.level in ('ok', 'packages', 'hand') %}
+{% if not quiet %}{{ automat(p, wroc) }}{% endif %}
+<div class="panel plan-stan">
+  {% if quiet %}<p style="margin:0 0 .4rem"><strong class="{{ 'ok-text' if p.verdict.level != 'hand' }}">{{ {'ok': '✔', 'packages': '●', 'hand': '☝'}[p.verdict.level] }} {{ p.verdict.text }}</strong>
+    {% if p.plan.module and p.verdict.level != 'hand' %}<a class="small" href="/automaty/{{ p.plan.module }}" style="margin-left:.4rem">{{ tr("Etapy i zalecany rytm →") }}</a>{% endif %}</p>{% endif %}
+  <strong>{{ tr("Stan:") }}</strong>
+  {{ tryb(p.mode_label, p.mode_tip, p.mode) }}
+  {% if p.from_manual %}<span class="badge" title="{{ tr("To zadanie jest ręczne; ktoś ustawił jego powtarzanie.") }}">{{ tr("z ręcznego") }}</span>{% endif %}
+  {% if p.state == 'running' %}<span class="badge ok">{{ tr("trwa") }}{% if p.run_id %} — <a href="/importy/{{ p.run_id }}">{{ tr("szczegóły") }}</a>{% endif %}</span>
+  {% elif p.state == 'paused' %}<span class="badge warn">{{ tr("wstrzymany") }}</span>
+  {% elif p.state == 'off' %}<span class="badge">{{ tr("wyłączony") }}</span>
+  {% elif p.state == 'waits' %}<span class="badge">{{ tr("czeka") }}</span>
+  {% elif p.state == 'ready' %}<span class="badge ok">{{ tr("gotowy") }}</span>{% endif %}
+  {% if p.why %}<span class="small muted">{{ p.why }}</span>{% endif %}
+  <p class="small" style="margin:.4rem 0 0">
+    <strong>{{ tr("Następne uruchomienie:") }}</strong> {{ p.next or '—' }}.
+    <strong>{{ tr("Ostatni:") }}</strong> {{ p.last }}.
+    {% if p.repeat %}<strong>{{ tr("Powtarzanie:") }}</strong> {{ p.repeat.words }}{% if not p.repeat.enabled %} {{ tr("(wyłączone)") }}{% endif %}.{% endif %}
+    {% if p.note %}<span class="muted">{{ p.note }}</span>{% endif %}
+    <a href="/harmonogram">{{ tr("Rytm i limity →") }}</a>
+  </p>
+</div>
+{% endmacro %}
+
+{# The block every module page opens with: how the work starts, where it stands, and the same
+   three buttons.  `prefix` is the module's own path (`/pobieranie`); its routes `uruchom`,
+   `pauza` and `wznow` take the posted `wroc`. #}
+{% macro sterowanie(p, prefix, wroc) %}
+{% if p %}
+{{ plan_stan(p, wroc or prefix) }}
+<p>
+  <form method="post" action="{{ prefix }}/uruchom" style="display:inline"><input type="hidden" name="wroc" value="{{ wroc or prefix }}">
+    {% set blocked = not p.can_start or p.paused %}
+    <button {% if blocked %}disabled title="{{ 'Przebieg już trwa' if p.state == 'running' else 'Najpierw wznów' if p.paused else p.why or 'Teraz nie można uruchomić' }}"{% endif %}>{{ tr("Uruchom teraz") }}</button></form>
+  {# Not while the work is switched off: "Wstrzymaj" beside a disabled start
+     offered to stop something that was not going to run, and read as if it
+     were. #}
+  {% if p.can_pause and (p.paused or p.state != 'off') %}<form method="post" action="{{ prefix }}/{{ 'wznow' if p.paused else 'pauza' }}" style="display:inline"><input type="hidden" name="wroc" value="{{ wroc or prefix }}">
+    <button class="ghost">{{ 'Wznów' if p.paused else 'Wstrzymaj' }}</button></form>{% endif %}
+  {% if p.cyclable %}<a class="small" href="/harmonogram#plan-{{ p.key | replace('.', '-') }}">{{ tr("Ustaw powtarzanie →") }}</a>{% endif %}
+</p>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,19 @@
+polish-law-toolkit
+Copyright 2026 Mikołaj Kondej, Poznań
+
+This product is software written by Mikołaj Kondej. The licence is a property of
+the module: the core and the modules that COPYRIGHTS.md lists are licensed under
+the Apache License, Version 2.0 (see LICENSE); any other module, where there is
+one, is not licensed to anyone (all rights reserved). Redistributions of the source or of
+a derived work must keep this NOTICE file, as section 4(d) of the License
+requires.
+
+The licence covers that code. It does not cover the texts of
+legal acts the program downloads or that sit in tests/fixtures/ as excerpts:
+acts of law and other official documents are not subject to copyright (art. 4
+point 2 of the Polish Act on Copyright and Related Rights). The data is
+fetched from the ELI API of the Sejm of the Republic of Poland
+(https://api.sejm.gov.pl/eli_pl.html), subject to that service's own terms.
+
+Third-party code: polish_law_toolkit/web/static/katex/ is KaTeX 0.16.11 (MIT,
+Copyright Khan Academy and other contributors); its licence is kept beside it.

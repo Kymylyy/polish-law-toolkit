@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{# Every refusal a route raises, as a page rather than as `{"detail": ...}`.
+
+   The route's own sentence is the message; this page only adds what the
+   status code alone would leave out - in words, not as a number - and the
+   two ways onward that always exist. #}
+{% block title %}{{ {404: "Nie znaleziono", 400: "Nie da się tego zrobić",
+  413: "Plik jest za duży", 503: "Chwilowo niedostępne"}.get(code, "Błąd") }}{% endblock %}
+{% block content %}
+<h1>{{ {404: "Nie znaleziono", 400: "Nie da się tego zrobić",
+  413: "Plik jest za duży", 503: "Chwilowo niedostępne"}.get(code, "Coś poszło nie tak") }}</h1>
+<div class="panel">
+  <p style="margin:0">{{ detail }}</p>
+</div>
+<p class="small muted">
+  {% for a in areas() %}{{ ' · ' if not loop.first }}<a href="{{ a.path }}">{{ '← ' if loop.first }}{{ a.label | lower }}</a>{% endfor %}
+</p>
+{% endblock %}

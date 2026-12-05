@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% from "_praca.html" import praca %}
+{% from "_wydanie.html" import opis as opis_wydania %}
+{% import "_zestawienie.html" as zestawienie %}
+{% import "_rodzaj.html" as rodzaje_ %}
+{% set base = nav.base %}
+{# Where a check verdict posted from `_kontrole.html` comes back to. #}
+{% set here = nav.url('/metadane') ~ '#kontrola' %}
+{% block title %}{{ tr("Metadane — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ act.title }}</h1>
+<p class="stat-row">
+  <span class="mono" title="{{ act.eli }}">{{ act.display_address or (act.eli | adres) }}</span>
+  <span>{{ act.act_type }}</span>
+  {# The source's own words, said to be its: the API's status beside
+     "tekst ujednolicony" read as two names for one thing. #}
+  {% if act.status %}<span title="{{ tr("Status aktu w serwisie ELI Sejmu, jego słowami.") }}">{{ tr("status w ELI: %(status)s", status=act.status) }}</span>{% endif %}
+  <span>{{ tr("ogłoszony %(w)s", w=act.promulgation_date or '—') }}</span>
+  <span>{{ tr("w mocy od %(w)s", w=act.entry_into_force or '—') }}</span>
+  <span>{{ plural(unit_total, "jednostka redakcyjna", "jednostki redakcyjne", "jednostek redakcyjnych") }}</span>
+  <span><a href="{{ nav.url() }}">{{ tr("← cały tekst aktu") }}</a></span>
+  {% if nav.os %}<span><a href="{{ nav.url('/stan') }}">{{ tr("stan i działania →") }}</a></span>{% endif %}
+</p>
+{% include "_version_bar.html" %}
+
+{% if not eksport(request) and nav.offers('/eksport') %}
+{# The act as files, for reading it somewhere this server is not. #}
+<p class="small" style="margin-top:.8rem">
+  <a href="{{ nav.url('/eksport') }}">{{ tr("pobierz akt do czytania offline →") }}</a>
+{{ tr("— cały akt jako pliki HTML; uwagi zapisane offline można potem wczytać tutaj.") }}
+</p>
+{% endif %}
+
+<div class="grid">
+  <aside class="sticky">
+    <div class="panel">
+      <form class="search" method="get" action="/search">
+        <input type="search" name="q" aria-label="{{ tr("Szukaj w tym akcie…") }}" placeholder="{{ tr("Szukaj w tym akcie…") }}" style="min-width:0;flex:1">
+        <input type="hidden" name="act" value="{{ act.eli }}">
+        <button type="submit">{{ tr("Szukaj") }}</button>
+      </form>
+    </div>
+
+    <div class="panel" style="margin-top:1rem">
+      <h2 style="margin-top:0">{{ tr("Spis treści") }}</h2>
+      {% if outline %}
+      <ul class="toc">
+        {% for node in outline recursive %}
+          <li>
+            <a href="{{ nav.url('/unit/' ~ node['path']) }}">{{ node['label'] }}</a>
+            {% if node['heading'] %}<span class="muted"> — {{ node['heading'] }}</span>{% endif %}
+            {% if node.children %}<ul>{{ loop(node.children) }}</ul>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="small muted">{{ tr("Ten akt nie ma jednostek systematyzacyjnych.") }}</p>
+      {% endif %}
+    </div>
+
+    <div class="panel" style="margin-top:1rem">
+      <h2 style="margin-top:0">{{ tr("Artykuły") }}</h2>
+      <p class="small" style="line-height:2">
+        {% for a in articles %}<a class="mono" href="{{ nav.url('/unit/' ~ a['path']) }}">{{ a['number'] }}</a>{{ " · " if not loop.last }}{% endfor %}
+      </p>
+    </div>
+  </aside>
+
+  <div>
+    <div class="panel" id="kontrola">
+      <h2 style="margin-top:0">
+{{ tr("Kontrola importu") }}
+{# `applicable` first, always.  A version with no file stores the
+           fourteen PDF checks as passed=0/applicable=0, so counting bare
+           `passed` reported every one of them as failing its own import
+           check. #}
+        {% set asked = checks | selectattr('applicable') | list %}
+        {% if not checks and nav.job_for('kontrola') %}{{ praca(nav.job_for('kontrola')) }}
+        {% elif not checks %}<span class="badge">{{ tr("nie sprawdzono") }}</span>
+        {% elif asked | selectattr('passed', 'equalto', 0) | list %}
+          <span class="badge warn">{{ tr("uwagi") }}</span>
+        {% elif not asked %}<span class="badge">{{ tr("brak kontroli dla tej wersji") }}</span>
+        {% elif not ma_plik(view.text) %}
+          {# Not "zaliczona": that is a claim about a text and the file it was
+             read from, and this version was never read from a file.  Same
+             wording and same reason as the badge on a list of versions: the
+             count names what actually ran, not what ran out of everything that could
+             conceivably exist - a fraction here reads as one failure per
+             missing check to a reader who doesn't already know most of those
+             need a PDF this version doesn't have. #}
+          <span class="badge ok"
+                title="{{ tr("Tej wersji nikt nie ogłosił — nie ma pliku PDF, z którym można by ją porównać. Przeprowadzono tylko kontrole, które nie wymagają PDF-u; pozostałe nie dotyczą tej wersji.") }}"
+                >{{ tr("spójność zaliczona (%(w)s)", w=plural(asked|length, "kontrola", "kontrole", "kontroli")) }}</span>
+        {% else %}<span class="badge ok">{{ tr("zaliczona") }}</span>{% endif %}
+      </h2>
+      {# Which of the act's texts this is about.  The table below lists five of
+         them; this panel is about exactly one, and said so nowhere. #}
+      <p class="small" style="margin:.2rem 0 .6rem">
+{{ tr("Dotyczy wydania: %(w)s", w=opis_wydania(text, view)) }}
+<a class="small" href="#wydania">{{ tr("wszystkie wydania ↓") }}</a>
+      </p>
+      {% if checks %}
+        <p class="small muted">
+          {# "Różnice" only where there is a file to differ from. #}
+          <a href="{{ nav.url('/kontrola') }}">{{ 'zobacz kontrolę →' if built | default(none)
+            else 'zobacz różnice →' }}</a>
+        </p>
+        <details class="help"><summary>{{ tr("Szczegóły kontroli") }}</summary>
+          {# What the verdict above is a verdict about.  The sentence that stood
+             here named a PDF unconditionally, and for a version we built there
+             is none - the badge and this line together promised a comparison
+             that had not happened. #}
+          {{ zestawienie.co_z_czym(text, view, nav, unit_total, checks, built | default(none)) }}
+          {% if diff_summary %}
+          <p class="small">
+            {% for s in diff_summary %}
+              <a href="{{ nav.url('/roznice', kind=s.kind) }}"
+                 class="badge {{ 'warn' if s.pending else 'ok' }}">
+                {{ s.total }}× {{ kind_labels.get(s.kind, s.kind) }}{% if s.pending %} {{ tr("(%(pending)s do przeglądu)", pending=s.pending) }}{% endif %}
+              </a>
+            {% endfor %}
+          </p>
+          {% endif %}
+          {# The same rendering as `/kontrola`, from the same partial.  These
+             were two hand-written loops over one set of rows, and they
+             disagreed: this one did not know about `applicable`, so every
+             derived version showed fourteen warnings here and none there. #}
+          {% include "_kontrole.html" %}
+        </details>
+      {% else %}
+        {# A button, not a command line: this page is read by people who
+           have no terminal, and the stage that runs the checks is one click
+           away.  The old sentence also gave a reason ("imported before the
+           check was part of the process") that is not always the reason. #}
+        <p class="small muted">
+{{ tr("Tego tekstu jeszcze nie sprawdzono — brak wyniku nie znaczy, że odczyt jest poprawny.") }}
+{% if not eksport(request) %}{{ tr("Kontrolę uruchomisz w") }}
+<a href="{{ nav.url('/stan') }}#przetwarzanie">{{ tr("Stan i działania → Przetwarzanie od nowa") }}</a>.{% endif %}
+        </p>
+      {% endif %}
+    </div>
+
+    <div class="panel" style="margin-top:1rem" id="wydania">
+      <h2 style="margin-top:0">{{ tr("Zaimportowane wydania") }}</h2>
+      <p class="small muted">
+{{ tr("Każde wydanie to osobny plik, osobno wczytany i osobno skontrolowany — więc każde ma własną kontrolę importu. Wiersz zaznaczony to ten, którego dotyczy panel powyżej.") }}
+</p>
+      <table>
+        <thead>
+          <tr>
+            <th>{{ tr("Wydanie") }}</th><th>{{ tr("Rodzaj") }}</th><th>{{ tr("Plik PDF") }}</th>
+            <th>{{ tr("Jednostek") }}</th><th>{{ tr("Kontrola") }}</th><th>{{ tr("sha256") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in texts %}
+          <tr{% if r.showing %} class="here"{% endif %}>
+            <td class="small">
+              {% if r.showing %}<span class="badge">{{ tr("oglądasz") }}</span> {% endif %}
+              {# The rendition's ELI letter (U, T, O…) in the title: a code a
+                 reader cannot use, kept for whoever matches it to the source. #}
+              <a href="{{ nav.url(**r.params) }}" title="wydanie {{ r.text.text_type }} w ELI">{{ r.text.text_type_label }}</a>
+            </td>
+            <td class="small muted">
+              {{ rodzaje_.rodzaj(r.kind, r.place_label) }}
+              {%- for fragment in fragments('edition_notes') %}{% include fragment %}{% endfor %}
+              {%- if r.text.valid_from %} {{ tr("od") }} <span class="mono">{{ r.text.valid_from }}</span>{% endif %}
+            </td>
+            {# Our saved copy, not a fresh fetch from the API: the sha256 in the
+               last column promises this is the file that was parsed, and a link
+               to the Sejm promised nothing of the kind. #}
+            <td class="mono small">
+              <a href="{{ nav.url('/pdf', **r.params) }}">{{ r.text.file_name }}</a>
+              {% if r.text.page_count %}<span class="muted">{{ r.text.page_count }} s.</span>{% endif %}
+            </td>
+            <td class="small mono">{{ r.units }}</td>
+            <td class="small">
+              {% if not r.checks_total and nav.job_for('kontrola') %}
+                {{ praca(nav.job_for('kontrola')) }}
+              {% elif not r.checks_total %}
+                <a class="badge" href="{{ nav.url('/kontrola', **r.params) }}">{{ tr("nie sprawdzono") }}</a>
+              {% elif r.checks_failed %}
+                <a class="badge warn" href="{{ nav.url('/roznice', karta='uwaga', **r.params) }}">{{
+                  plural(r.checks_failed, "uwaga", "uwagi", "uwag") }}</a>
+              {% elif r.checks_seen %}
+                <a class="badge derived" href="{{ nav.url('/kontrola', **r.params) }}">{{
+                  plural(r.checks_seen, "zbadana", "zbadane", "zbadanych") }}</a>
+              {% else %}
+                <a class="badge ok" href="{{ nav.url('/kontrola', **r.params) }}">{{ tr("zaliczona") }}</a>
+              {% endif %}
+            </td>
+            <td class="mono small" title="{{ r.text.sha256 }}">{{ r.text.sha256[:12] }}…</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% for fragment in fragments('unlisted_texts') %}{% include fragment %}{% endfor %}
+      {# Both belong to the wydanie being read, not to the act - so they are
+         labelled, now that they sit under a table of several. #}
+      {% if text.basis_note %}
+      <p class="small muted">
+{{ tr("Źródło tekstu (według pliku") }} <span class="mono">{{ text.file_name }}</span>):
+        {{ text.basis_note }}
+      </p>
+      {% endif %}
+      {% set warns = text.warnings_json | fromjson %}
+      {% if warns %}
+        <div class="err small">
+          <div class="muted">{{ tr("Zastrzeżenia z importu wydania") }}
+<span class="mono">{{ text.file_name }}</span>:</div>
+          {% for w in warns %}<div>{{ w }}</div>{% endfor %}
+        </div>
+      {% endif %}
+    </div>
+
+    {% if notes %}
+    <h2>{{ tr("Adnotacje na marginesie (%(w)s)", w=notes|length) }}</h2>
+    <div class="panel small muted">
+      <p>{{ tr("Uwagi Kancelarii Sejmu o zmianach wchodzących w życie; składane w wąskiej kolumnie marginesu, więc odczyt jest przybliżony.") }}</p>
+      <ul>{% for n in notes[:12] %}<li>{{ n.text }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    {% if footnotes %}
+    <h2>{{ tr("Przypisy (%(w)s)", w=footnotes|length) }}</h2>
+    <ol class="footnotes panel">
+      {% for f in footnotes %}
+        <li value="{{ f.number }}" id="fn-{{ f.number }}">{{ f.text }}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
+    {% if references %}
+    <h2>{{ tr("Powiązania") }}</h2>
+    <div class="panel">
+      <table>
+        <tbody>
+        {% for r in references[:60] %}
+          <tr>
+            <td class="small">{{ r.relation }}</td>
+            <td class="mono small" title="{{ r.target }}">{{ r.target | adres }}{% if r.article %} ({{ r.article }}){% endif %}</td>
+            <td class="small muted">{{ r.date or '' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if references|length > 60 %}
+        <p class="small muted">{{ tr("…oraz %(w)s dalszych.", w=references|length - 60) }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

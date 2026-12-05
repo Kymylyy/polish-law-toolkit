@@ -1,0 +1,438 @@
+{# The differences of one version, a tab of them at a time - the list
+   `/kontrola` summarises.  Its own page (`roznice.html`), and in an export
+   the second half of `kontrola.html`, since a file has no second page.
+
+   The tabs narrow the list as well as the table of kinds: they used to switch
+   the table only, so "Wymaga uwagi (46)" stood over a list of all ninety-eight
+   and the count and the list never agreed.  Three of them, by who has said
+   what about a difference - see `routes.review.TABS`. #}
+{% import "_diff_evidence.html" as evidence %}
+{% from "_zrodlo.html" import zrodlo %}
+{% set own_page = kind in own_page_kinds %}
+{% set here = nav.url('/roznice', kind=kind, karta=karta, pending=1 if pending_only else '',
+                      jednostka=jednostka) %}
+{% set pager_path = '/roznice' %}
+{% set pager_args = {'kind': kind, 'karta': karta, 'pending': 1 if pending_only else '',
+                     'jednostka': jednostka} %}
+
+{% if text.kind == 'derived' and not own_page %}
+<div class="panel" id="roznice">
+  <p class="small" style="margin:0">
+{{ tr("To jest") }} <strong>{{ tr("wersja zbudowana, a nie wczytana z pliku") }}</strong>{{ tr(": nie ma pliku PDF i nie ma różnic względem PDF-u.") }}
+<a href="{{ nav.url('/kontrola') }}">{{ tr("Wróć do podsumowania kontroli →") }}</a>
+  </p>
+</div>
+{% elif not own_page %}
+<div class="panel" id="roznice">
+  <p class="review-tabs small" style="margin-top:0">
+    {% for key, label in tab_labels.items() %}
+    <a class="{{ 'on' if karta == key }}" href="{{ nav.url('/roznice', karta=key) }}">{{ label }} ({{ karty[key] }})</a>
+    {% endfor %}
+  </p>
+  {% if karta == 'uwaga' %}
+    <p class="small muted">{{ tr("Różnice, o których nikt jeszcze nie rozstrzygnął. Zatwierdź różnicę, jeśli tekst w programie jest poprawny — przejdzie do karty „Zatwierdzone przez użytkownika”; jeśli nie — kliknij „Popraw odczyt”. Do czasu zatwierdzenia przepis ma w tekście znak ⚠.") }}</p>
+  {% elif karta == 'zatwierdzone' %}
+    <p class="small muted">{{ tr("Różnice, które ktoś uznał za poprawne. „Cofnij zatwierdzenie” przenosi różnicę z powrotem do „Wymaga uwagi”.") }}</p>
+  {% elif karta == 'wyjasnione' %}
+    <p class="small muted">{{ tr("Tych różnic program nie uznał za błędy odczytu i powiedział dlaczego. Każdą można obejrzeć i zakwestionować — odznaczona przechodzi do „Wymaga uwagi”.") }}</p>
+  {% else %}
+    <p class="small muted">{{ tr("Wszystkie różnice tej wersji, bez względu na to, kto je rozstrzygnął.") }}</p>
+  {% endif %}
+  {% if summary_groups %}
+  {# The kinds on this tab, folded: it is a way to narrow the list below, not
+     something to read before it - and open when a kind is already chosen, so
+     the filter in force stays in view. #}
+  <details class="small" {{ 'open' if kind }}>
+    <summary>{{ tr("Rodzaje różnic na tej karcie (%(w)s)", w=summary_groups | map(attribute='rows') | map('length') | sum) }}</summary>
+  <table>
+    <thead><tr><th>{{ tr("Rodzaj") }}</th><th>{{ tr("Liczba") }}</th><th></th></tr></thead>
+    {# Grouped by `diffing.DIFF_GROUPS`: each group of findings of a like
+       sort - the lines kept at a page's edge, the notes cut off a line, the
+       headings read one way rather than another - with its own total, a
+       view listing it together and, on "Wymaga uwagi", one verdict over all
+       of it, above the rows of the kinds inside it. #}
+    {% for g in summary_groups %}
+    <tbody class="diff-group">
+      <tr class="group-head">
+        <th colspan="1">
+          {% if g.filter %}<a href="{{ nav.url('/roznice', kind=g.filter, karta=karta) }}">{{ g.heading }}</a>{% else %}{{ g.heading }}{% endif %}
+        </th>
+        <th class="mono">{{ g.total }}</th>
+        <th>
+          {% if karta == 'uwaga' and g.pending and g.filter and g.rows|length > 1 and tryb_ocen(request) != 'brak' %}
+          <form method="post" action="{{ nav.url('/kontrola/approve') }}" style="display:inline"
+                data-text-type="{{ text.text_type }}" data-file-name="{{ text.file_name }}"
+                data-oczekiwano="{{ g.pending }}">
+            <input type="hidden" name="kind" value="{{ g.filter }}">
+            <input type="hidden" name="back" value="{{ here }}">
+            {% if view.at %}<input type="hidden" name="na" value="{{ view.at }}">{% endif %}
+            <button class="ghost" type="submit"
+                    title="{{ tr("Uznaj za poprawne wszystkie różnice z tej grupy w tej wersji. Każdą można potem cofnąć osobno.") }}"
+                    {% if 'unexplained' in g.rows|map(attribute='kind')|list %}onclick="return confirm('W tej grupie są różnice niewyjaśnione. Zatwierdzić całą grupę ({{ g.pending }})?');"{% endif %}
+                    >{{ tr("Zatwierdź całą grupę (%(pending)s)", pending=g.pending) }}</button>
+          </form>
+          {% endif %}
+        </th>
+      </tr>
+      {% for s in g.rows %}
+      <tr>
+        <td>
+          <a href="{{ nav.url('/roznice', kind=s.kind, karta=karta) }}" title="{{ kind_help.get(s.kind, '') }}">{{ kind_labels.get(s.kind, s.kind) }}</a>
+          {% if karta == 'wyjasnione' and why.get(s.kind) %}<div class="small muted">{{ why[s.kind] }}</div>{% endif %}
+        </td>
+        <td class="mono">{{ s.total }}</td>
+        <td>
+          {% if karta == 'uwaga' and s.pending and tryb_ocen(request) != 'brak' %}
+          {# The version, by the natural key `act_texts` is unique on, and the
+             count as it stands: a verdict over a whole kind is recomputed by
+             the server when it is applied, and the count is what lets the
+             report say "wtedy 44, teraz 61".  Read by the script of an
+             offline export, ignored by the server here. #}
+          <form method="post" action="{{ nav.url('/kontrola/approve') }}" style="display:inline"
+                data-text-type="{{ text.text_type }}" data-file-name="{{ text.file_name }}"
+                data-oczekiwano="{{ s.pending }}">
+            <input type="hidden" name="kind" value="{{ s.kind }}">
+            <input type="hidden" name="back" value="{{ here }}">
+            {# Which version these differences belong to.  Approving a kind
+               collects fingerprints from one text_id, so without this the
+               server resolved the act to the version in force today and
+               settled a different set than the one being looked at. #}
+            {% if view.at %}<input type="hidden" name="na" value="{{ view.at }}">{% endif %}
+            {# Says it can be undone, and how; and for the one kind no rule
+               explains, asks first - that is where settling a whole kind at
+               once is most likely to wave through a real misreading. #}
+            <button class="ghost" type="submit"
+                    title="{{ tr("Uznaj wszystkie różnice tego rodzaju w tej wersji za poprawne. Każdą można potem cofnąć osobno.") }}"
+                    {% if s.kind == 'unexplained' %}onclick="return confirm('Zatwierdzić wszystkie niewyjaśnione różnice tej wersji ({{ s.pending }})? Żadna reguła ich nie tłumaczy — każda może być błędem odczytu. Cofnąć można je tylko pojedynczo.');"{% endif %}
+                    >{{ tr("Zatwierdź wszystkie (%(pending)s)", pending=s.pending) }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </details>
+  {% elif not summary %}
+    <p class="muted">{{ tr("Brak różnic — tekst w programie zgadza się z PDF-em co do słowa.") }}</p>
+  {% elif karta == 'uwaga' %}
+    <p class="muted">{{ tr("Nic nie wymaga uwagi.") }}</p>
+  {% elif karta == 'zatwierdzone' %}
+    <p class="muted">{{ tr("Nikt jeszcze nie zatwierdził żadnej różnicy tego wydania.") }}</p>
+  {% elif karta == 'wyjasnione' %}
+    <p class="muted">{{ tr("Program nie wyjaśnił automatycznie żadnej różnicy tego wydania.") }}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if kind == 'article_order' %}{% include "_numeracja.html" %}{% endif %}
+
+{% if kind == 'orphan' %}
+<h2>{{ tr("%(w)s do żadnego przepisu", w=plural(strays|length, 'wiersz nie trafił', 'wiersze nie trafiły', 'wierszy nie trafiło')) }}
+<a class="small" href="{{ nav.url('/kontrola') }}">{{ tr("pokaż wszystkie sprawdzenia") }}</a></h2>
+<p class="small muted">
+{{ tr("Wiersze PDF-u, które nie trafiły do żadnego przepisu (nagłówki stron, stopki i tytuł aktu są pominięte). Przy każdym widać, do jakich przepisów należą wiersze tuż przed nim i tuż po nim — zwykle tam jest jego miejsce.") }}
+</p>
+<p class="small muted">
+{{ tr("Obok tego, w osobnej kategorii, stoją wiersze, które program uznał za wyjaśnione (nagłówki i stopki, przypisy, noty, podpis) — pogrupowane po roli, regule i wzorcu:") }} <a href="{{ nav.url('/pominiete') }}">{{ tr("tekst pominięty przy imporcie →") }}</a>{{ tr(". Ich ocena nie zmienia wyniku tej kontroli.") }}
+</p>
+{% if not strays %}
+  <div class="panel"><p class="small" style="margin:0">
+{{ tr("Żaden wiersz tego pliku nie został bez przypisania.") }}</p></div>
+{% endif %}
+{% for o in strays %}
+  {% if o.ciag %}<h3 class="diff-group">{{ o.klasa }} — {{ plural(o.ciag.count, 'wiersz', 'wiersze', 'wierszy') }}, s. {{ o.ciag.from }}{% if o.ciag.to != o.ciag.from %}–{{ o.ciag.to }}{% endif %}</h3>{% endif %}
+  <div class="panel diff-card">
+    <div class="diff-head small">
+      <span class="badge warn">{{ tr("wiersz PDF-u bez przepisu") }}</span>
+      <span class="muted">s. {{ o.page }}</span>
+      <span class="mono muted" title="{{ tr("Numer wiersza w pliku") }}">#{{ o.ordinal + 1 }}</span>
+      {# The role in words, from the editor's own table - the enum itself
+         (`heading`, `text`) is not something a reader can act on. #}
+      <span class="muted" title="{{ tr("Jak program odczytał ten wiersz") }}">{{ role_labels.get(o.role, o.role) }}</span>
+    </div>
+    <div class="diff-text del">{{ o.text }}</div>
+    <p class="small muted" style="margin:.5rem 0 0">
+{{ tr("Ten wiersz PDF-u nie trafił do żadnego przepisu.") }}
+{% if o.before and o.after %}{{ tr("W pliku stoi między przepisem") }} <span class="mono">{{ o.before.citation }}</span>
+{{ tr("a przepisem") }} <span class="mono">{{ o.after.citation }}</span> {{ tr("— do jednego z nich zapewne należy.") }}
+{% elif o.before %}{{ tr("W pliku stoi tuż po przepisie") }} <span class="mono">{{ o.before.citation }}</span>{{ tr(", do którego zapewne należy.") }}
+{% elif o.after %}{{ tr("W pliku stoi tuż przed przepisem") }} <span class="mono">{{ o.after.citation }}</span>{{ tr(", do którego zapewne należy.") }}{% endif %}
+      {% if o.before %}<a href="{{ nav.url('/unit/' ~ o.before.path) }}">{{ tr("otwórz przepis przed nim →") }}</a>{% endif %}
+    </p>
+    {% set frag = pdf_fragment(o) %}
+    {% set ramka = frame_of(o) %}
+    {{ zrodlo(text, o.page, nav.url('/pdf') ~ frag, search_phrase(o.text), '',
+              tryb_ocen(request) == 'offline',
+              nav.url('/strona/' ~ o.page ~ '/obraz.jpg', ramka=ramka, wycinek=1) if ramka else '',
+              nav.url('/strona/' ~ o.page ~ '/obraz.jpg', ramka=ramka) if o.page else '') }}
+    {# Here a correction is the only answer there is: the line reached no
+       unit, so there is no difference to approve and nothing to mark
+       examined - somebody has to say where it belongs. #}
+    {% if tryb_ocen(request) == 'serwer' %}
+    <p class="small" style="margin-top:.4rem">
+      <a href="{{ nav.url('/poprawka',
+                          jednostka=(o.before.path if o.before else (o.after.path if o.after else '')),
+                          wiersz=o.ordinal, z='wiersz-nieprzypisany',
+                          powod=('wiersz nieprzypisany — ' ~ o.text[:120])) }}">{{ tr("Przypisz ten wiersz →") }}</a>
+    </p>
+    {% endif %}
+  </div>
+{% endfor %}
+{% endif %}
+
+{# A kind of finding a module gives a view of its own (`Module.review_kinds`);
+   each fragment draws the one it knows and nothing for any other. #}
+{% for fragment in fragments('differences_view') %}{% include fragment %}{% endfor %}
+
+{% if sample %}
+<details class="panel" id="probka">
+  <summary><strong>{{ tr("Kontrola wyrywkowa") }}</strong> {{ tr("— sprawdź na próbce, czy program słusznie uznał różnice za wyjaśnione (po %(w)s losowych z każdego rodzaju)", w=20) }}</summary>
+  {# Says what the panel is for before showing anything: it used to open on a
+     bare table of citations and fragments, and nobody could tell what was
+     being checked or what to do with it. #}
+  <p class="small muted" style="margin-top:.6rem">
+    <strong>{{ tr("O co chodzi.") }}</strong> {{ tr("Program sam uznał te różnice za niegroźne (każdy rodzaj ma poniżej swoje uzasadnienie) i nikt ich nie zatwierdzał. Reguła, której nikt nie ogląda, z czasem zaczyna przepuszczać prawdziwe błędy — dlatego z każdego rodzaju losujemy kilkanaście przykładów do przejrzenia. Nie dotyczy to OCR-u: to różnice między tekstem zapisanym w programie a tekstem z pliku PDF.") }}
+</p>
+  <p class="small muted">
+    <strong>{{ tr("Co zrobić.") }}</strong> {{ tr("Przeczytaj fragmenty i sprawdź, czy uzasadnienie rodzaju do nich pasuje. Jeśli tak — nic nie trzeba robić. Jeśli któryś wygląda na prawdziwy błąd, kliknij „pokaż kartę”: zobaczysz go obok PDF-u i możesz odznaczyć wyjaśnienie — różnica przejdzie wtedy do „Wymaga uwagi”. Ta sama próbka wraca przy każdym otwarciu (numer próbki %(sample_seed)s).", sample_seed=sample_seed) }}
+</p>
+  {% for g in sample %}
+  <h3 class="diff-group" title="{{ kind_help.get(g.kind, '') }}">{{ kind_labels.get(g.kind, g.kind) }} — {{ g.rows|length }} z {{ g.total }}</h3>
+  {% if why.get(g.kind) %}<p class="small muted" style="margin:.2rem 0">{{ tr("Dlaczego program to uznał: %(w)s", w=why[g.kind]) }}</p>{% endif %}
+  <table class="small">
+    <thead><tr><th>{{ tr("Przepis") }}</th><th>{{ tr("Strona") }}</th><th>{{ tr("Fragment") }}</th><th></th></tr></thead>
+    {% for d in g.rows %}
+    <tr><td class="mono">{{ d.citation or '—' }}</td><td class="muted">s. {{ d.page }}</td>
+        <td>{{ (d.stored_text or d.source_text or '')[:140] }}</td>
+        <td>{% if d.unit_id %}<a href="{{ nav.url('/roznice', karta='wyjasnione', kind=d.kind, jednostka=d.path) }}">{{ tr("pokaż kartę →") }}</a>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+</details>
+{% endif %}
+
+{% if widok == 'przepis' %}
+<h2>{{ tr("%(w)s ze znaleziskami", w=plural(by_unit|length, 'przepis', 'przepisy', 'przepisów')) }}
+<a class="small" href="{{ nav.url('/roznice', kind=kind, karta=karta, pending=1 if pending_only else '') }}">{{ tr("pokaż listę znalezisk") }}</a></h2>
+<p class="small muted">{{ tr("Jedna karta na przepis, ze wszystkimi znaleziskami, które na nim stoją — także tymi zgłoszonymi przez różne kontrole. Przepisy z największą liczbą znalezisk na górze.") }}</p>
+{% for c in by_unit %}
+{% set first = c.rows[0] %}
+<div class="panel diff-card" id="p-{{ c.unit_id }}">
+  <div class="diff-head small">
+    <span class="mono">{{ c.citation or '—' }}</span>
+    <span class="badge warn">{{ plural(c.rows|length, 'znalezisko', 'znaleziska', 'znalezisk') }}</span>
+    <span style="flex:1"></span>
+    <a href="{{ nav.url('/unit/' ~ c.path) }}">{{ tr("otwórz przepis →") }}</a>
+  </div>
+  <ul class="small">
+    {% for d in c.rows %}
+    <li><span class="badge {{ 'ok' if d.approved_at else 'warn' }}" title="{{ kind_help.get(d.kind, '') }}">{{ kind_labels.get(d.kind, d.kind) }}</span>
+        s. {{ d.page }} — {{ (d.stored_text if d.kind in structural else d.source_text) or '' }}</li>
+    {% endfor %}
+  </ul>
+  {% set frag = pdf_fragment(first) %}
+  {% set ramka = frame_of(first) %}
+  {{ zrodlo(text, first.page, nav.url('/pdf') ~ frag, search_phrase(first.source_text), '', tryb_ocen(request) == 'offline',
+            nav.url('/strona/' ~ first.page ~ '/obraz.jpg', ramka=ramka, wycinek=1) if ramka else '',
+            nav.url('/strona/' ~ first.page ~ '/obraz.jpg', ramka=ramka) if first.page else '') }}
+</div>
+{% else %}
+<p class="muted">{{ tr("Żaden przepis nie ma znalezisk w tym widoku.") }}</p>
+{% endfor %}
+{% elif diffs %}
+{% if not kind %}<p class="small"><a href="{{ nav.url('/roznice', widok='przepis', karta=karta, pending=1 if pending_only else '') }}">{{ tr("zgrupuj znaleziska według przepisów →") }}</a></p>{% endif %}
+<h2>
+  {{ plural(diff_total, 'różnica', 'różnice', 'różnic') }}{% if karta %} — {{ tab_labels[karta] | lower }}{% endif %}{% if kind %} — {{ group_labels.get(kind) or kind_labels.get(kind, kind) }}{% endif %}
+  {% if kind or pending_only %}<a class="small" href="{{ nav.url('/roznice', karta=karta) }}">{{ tr("pokaż wszystkie") }}</a>{% endif %}
+</h2>
+{% if jednostka %}
+  <p class="small muted">
+    {# The citation where the page knows it; the path is what the URL carries,
+       not what a reader calls the provision. #}
+{{ tr("Pokazano tylko") }} <span class="mono">{{ unit_named.citation if unit_named and unit_named.path == jednostka and unit_named.citation else jednostka }}</span>
+    · <a href="{{ nav.url('/roznice', kind=kind, karta=karta, pending=1 if pending_only else '') }}">{{ tr("pokaż wszystkie różnice z tej karty") }}</a>
+  </p>
+{% endif %}
+{% include "_pager.html" %}
+
+{% set ns = namespace(seen_units=[], group=none) %}
+{% for d in diffs %}
+  {% set ctx = context.get(d.unit_id) %}
+  {% if kind in group_labels %}
+    {# A view over several kinds - every correction the parser made, one
+       group, one check's findings - is sorted a group at a time, so findings
+       of one sort can be read through together.  Each group opens with its
+       heading; see `diffing.DIFF_GROUPS`. #}
+    {% set g = group_of(d.kind) %}
+    {% if g[1] != ns.group %}
+      {% set ns.group = g[1] %}
+      <h3 class="diff-group">{{ g[2] }}</h3>
+    {% endif %}
+  {% endif %}
+  {% if d.unit_id and d.unit_id not in ns.seen_units %}
+    {% set ns.seen_units = ns.seen_units + [d.unit_id] %}
+    <span id="unit-{{ d.unit_id }}"></span>
+    {# Also by path: an offline export renders every difference on one page, so the ⚠
+       beside a provision in the reading view has to land on that provision
+       rather than on a filter no file can apply. #}
+    <span id="jednostka-{{ d.path }}"></span>
+  {% endif %}
+  <div class="panel diff-card" id="d-{{ d.fingerprint }}">
+    <div class="diff-head small">
+      <span class="badge {{ 'ok' if d.approved_at else 'warn' }}" title="{{ kind_help.get(d.kind, '') }}">{{ kind_labels.get(d.kind, d.kind) }}</span>
+      <span class="mono">{{ d.citation or '—' }}</span>
+      <span class="muted">s. {{ d.page }}</span>
+      {# The same provision was also flagged by other checks (D-1): said
+         quietly, beside the card, instead of a second card for one defect. #}
+      {% set others = also.get(d.unit_id, []) | reject('equalto', d.kind) | list %}
+      {% if others %}<span class="small muted" title="{{ tr("Ten sam przepis zgłosiły też inne kontrole") }}">
+{{ tr("zgłosiły też:") }} {% for o in others %}<span title="{{ kind_help.get(o, '') }}">{{ kind_labels.get(o, o) }}</span>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+      {# Ticked by the program itself (`diffing.EXPLAINED_BY_DEFAULT`), not by
+         a person - said so, since a date alone would read as somebody's
+         verdict. #}
+      {% if d.approved_at and d.note == 'wyjaśnione przez program' %}<span class="muted">{{ tr("zaznaczone przez program — odznacz, jeśli wyjaśnienie jest błędne") }}</span>
+      {% elif d.approved_at %}<span class="muted">{{ tr("zatwierdzono %(w)s", w=d.approved_at[:16] | replace("T", " ")) }}</span>{% endif %}
+      {% set same = occurrences.get(d.fingerprint) if occurrences is defined else none %}
+      {% if same %}
+        {# An approval is keyed to what the difference *says*, not to where it
+           sits, so it settles every identical one in the act - including in
+           other versions.  Said here rather than discovered afterwards. #}
+        <span class="badge" title="Ta sama różnica (ten sam rodzaj i ta sama para
+          tekstów) występuje w akcie {{ same }} razy. Zatwierdzenie obejmie
+          wszystkie — także w innych wersjach.">{{ tr("%(same)s× w akcie", same=same) }}</span>
+      {% endif %}
+      <span style="flex:1"></span>
+      {% if d.unit_id %}<a href="{{ nav.url('/unit/' ~ d.path) }}">{{ tr("otwórz przepis →") }}</a>{% endif %}
+    </div>
+
+    {# What was found, in the reader's words and with the direction named:
+       which side holds the passage and which does not.  A wording difference
+       is the exception - there the words themselves are the answer, so
+       `diagnosis` marks them and says what the marks mean. #}
+    {% set direction = direction_of(d.kind) %}
+    <p class="diff-say">{{ diagnosis(d, direction, d.kind in structural) }}</p>
+    {# What the kind is and where it comes from, printed: a tooltip needs a
+       mouse and does not survive into an exported file. #}
+    {% set what = kind_explain.get(d.kind) %}
+    {% if what %}
+    <p class="small muted diff-what"><strong>{{ kind_labels.get(d.kind, d.kind) }}:</strong> {{ what[0] }}
+      {% if what[1] %}<br>{% if d.approved_at and d.note == 'wyjaśnione przez program' %}<strong>{{ tr("Dlaczego program uznał to za wyjaśnione:") }}</strong>{% else %}<strong>{{ tr("Skąd to się bierze:") }}</strong>{% endif %} {{ what[1] }}{% endif %}</p>
+    {% endif %}
+
+    {# The evidence itself, open: the file's own lines beside the provision
+       they made, both marked at the passage under review. #}
+    {% if ctx %}
+      {{ evidence.cols(d, ctx, nav, d.unit_id, d.path) }}
+      {# The neighbouring provisions only where the question is what stands
+         between them - a gap, an unfinished sentence, a number out of order.
+         For a reworded passage they said nothing, and for an omitted one the
+         card names the lines either side of the place itself (see the
+         evidence columns). #}
+      {% if d.kind in neighbour_kinds and (ctx.before or ctx.after) %}
+      <div class="small muted" style="margin-top:.4rem">
+        <div><strong>{{ tr("Sąsiednie przepisy w tekście") }}</strong> {{ tr("— żeby ocenić, czy czegoś między nimi nie brakuje:") }}</div>
+        {% if ctx.before %}<div>{{ tr("przed:") }} <span class="mono">{{ ctx.before.citation }}</span>
+          {{ (ctx.before.intro_text or ctx.before.text or '')[:160] }}</div>{% endif %}
+        {% if ctx.after %}<div>{{ tr("po:") }} <span class="mono">{{ ctx.after.citation }}</span>
+          {{ (ctx.after.intro_text or ctx.after.text or '')[:160] }}</div>{% endif %}
+      </div>
+      {% endif %}
+    {% endif %}
+
+    {# The source itself.  Both columns above are our reading of the PDF; this is
+       the file they were read from, so the two can actually be checked. #}
+    {% set frag = pdf_fragment(d) %}
+    {# An act imported before line positions were kept has none, and the panel
+       says so rather than opening the file at a spot it cannot name. #}
+    {% set uwaga = '' if d.line_y1
+                   else '(nie da się wskazać miejsca na stronie — akt wczytano, zanim program zapisywał położenie wierszy)' %}
+    {% set ramka = frame_of(d) %}
+    {{ zrodlo(text, d.page, nav.url('/pdf') ~ frag, search_phrase(d.source_text),
+              uwaga, tryb_ocen(request) == 'offline',
+              nav.url('/strona/' ~ d.page ~ '/obraz.jpg', ramka=ramka, wycinek=1) if ramka else '',
+              nav.url('/strona/' ~ d.page ~ '/obraz.jpg', ramka=ramka) if d.page else '') }}
+
+    {# A `reattached` finding is a repair: the parser first read this line as
+       belonging to `related_unit_id` by its indentation, then took it back to
+       `unit_id`.  Judging the repair means seeing what each unit actually holds,
+       not just its citation - so both get shown, not only the one that won. #}
+    {% if d.related_unit_id %}
+    {% set rel_ctx = context.get(d.related_unit_id) %}
+    {% if rel_ctx and rel_ctx.unit %}
+    <details class="ctx" open>
+      <summary class="small">
+{{ tr("Jednostka, na którą wskazywało wcięcie —") }} <span class="mono">{{ rel_ctx.unit.citation }}</span>
+      </summary>
+      {{ evidence.cols(d, rel_ctx, nav, d.related_unit_id, rel_ctx.unit.path) }}
+      <p class="small muted" style="margin-top:.6rem">
+        <a href="{{ nav.url('/unit/' ~ rel_ctx.unit.path) }}">{{ tr("otwórz ten przepis →") }}</a>
+      </p>
+    </details>
+    {% endif %}
+    {% endif %}
+
+    {# What a module has to say about this difference, beside the card
+       (`d` is the difference): an opinion for the person deciding, in the same
+       quiet type as the notes, and never in the place the approval button is. #}
+    {% for fragment in fragments('difference_notes') %}{% include fragment %}{% endfor %}
+
+    {% if d.approved_at and d.note and d.note != 'wyjaśnione przez program' %}
+      <p class="small muted" style="margin-top:.6rem">{{ d.note }}</p>
+    {% endif %}
+    {% if tryb_ocen(request) != 'brak' %}
+    <form method="post"
+          action="{{ nav.url('/kontrola/' ~ ('unapprove' if d.approved_at else 'approve')) }}"
+          class="search" style="margin-top:.6rem">
+      <input type="hidden" name="fingerprint" value="{{ d.fingerprint }}">
+      <input type="hidden" name="back" value="{{ here }}">
+      {% if view.at %}<input type="hidden" name="na" value="{{ view.at }}">{% endif %}
+      {% if d.approved_at and d.note == 'wyjaśnione przez program' %}
+        <button class="ghost" type="submit"
+                title="{{ tr("Program uznał tę różnicę za wyjaśnioną. Odznaczona zostanie do przeglądu także po kolejnym sprawdzeniu.") }}">{{ tr("Odznacz") }}</button>
+      {% elif d.approved_at %}
+        <button class="ghost" type="submit">{{ tr("Cofnij zatwierdzenie") }}</button>
+      {% else %}
+        <input type="text" name="note" aria-label="{{ tr("uwaga (opcjonalnie)") }}" placeholder="{{ tr("uwaga (opcjonalnie)") }}" style="flex:1">
+        <button type="submit" title="{{ tr("Tekst zapisany w programie jest poprawny mimo tej różnicy") }}">{{ tr("Zatwierdź — tekst w programie jest poprawny") }}</button>
+      {% endif %}
+    </form>
+    {% endif %}
+    {# The answer "Zatwierdź" cannot give.  Approving says the difference is
+       acceptable; this says the reading is wrong and here is the right one -
+       which for a `reattached` finding is the whole question, since the
+       parser has already moved the line once and may have moved it wrongly. #}
+    {% if tryb_ocen(request) == 'serwer' %}
+    {# The line the difference is about: the one the evidence pane marks, else
+       the provision's first own line.  `window[0]` was the first line of the
+       *context*, six lines before the provision - the editor opened on a line
+       of the provision next door. #}
+    {% set at = namespace(line=target_ordinal(d, ctx.window if ctx and ctx.window else [])) %}
+    {% for w in (ctx.window if ctx and ctx.window else []) if w.ordinal is defined %}
+      {% if at.line is none and w.in_unit %}{% set at.line = w.ordinal %}{% endif %}
+    {% endfor %}
+    <p class="small" style="margin-top:.4rem">
+      <a href="{{ nav.url('/poprawka', jednostka=d.path or '', wiersz=at.line if at.line is not none else '',
+                          z='roznica', odcisk=d.fingerprint,
+                          powod=(kind_labels.get(d.kind, d.kind) ~ ' — ' ~ (d.stored_text or d.source_text or '')[:120])) }}">{{ tr("Popraw odczyt →") }}</a>
+      <span class="muted">{{ tr("— gdy w programie jest błąd i trzeba go poprawić") }}</span>
+    </p>
+    {% endif %}
+  </div>
+{% endfor %}
+{% include "_pager.html" %}
+{% endif %}
+{% set anchor = 'oznaczenia-jednostek' %}
+{% include "_objasnienia.html" %}
+
+{# The evidence panes' centring script.  Guarded, unlike its previous self:
+   it sat outside every `eksport(request)` branch, so the static export shipped it
+   while three docstrings said the export carries no JavaScript.  The offline
+   export gets the same behaviour from its own script, which includes the same
+   file. #}
+{% if not eksport(request) %}
+<script>
+{% include "_pany.js" %}
+</script>
+{% endif %}

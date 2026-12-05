@@ -1,0 +1,6 @@
+{# One line, not 198 - the glossary itself moved to `/objasnienia`, which is
+   now the only place it lives; this just points at the section this page's
+   own labels come from.  Set `{% set anchor = '...' %}` before including. #}
+<p class="small muted" style="margin-top:1.6rem">
+  <a href="/objasnienia{{ '#' ~ anchor if anchor is defined else '' }}">{{ tr("Co oznaczają pojęcia i oznaczenia →") }}</a>
+</p>

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dziennik decyzji — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_ustawienia_zakladki.html" %}
+<h1>{{ tr("Dziennik decyzji") }}</h1>
+<p class="muted small">
+{{ tr("Dla zespołów recenzentów: kto, kiedy i na którym komputerze zatwierdził, odrzucił lub poprawił odczyt. Służy do przenoszenia decyzji między komputerami. Wpisów nie da się zmienić ani usunąć; cofnięcie decyzji to kolejny wpis.") }} {% if not everyone %}{{ tr("Widzisz tylko własne decyzje.") }}{% endif %}
+{{ tr("Ten komputer:") }} <code>{{ instance[:8] }}</code>.
+</p>
+<form method="get" class="panel small">
+  <label>{{ tr("Akt (ELI)") }} <input type="text" name="akt" value="{{ akt }}" size="22"></label>
+  {% if everyone %}<label>{{ tr("Użytkownik") }} <input type="text" name="uzytkownik" value="{{ uzytkownik }}" size="14"></label>{% endif %}
+  <label>{{ tr("Rodzaj") }} <input type="text" name="rodzaj" value="{{ rodzaj }}" size="16" placeholder="{{ tr("np. diff.approve") }}"></label>
+  <button type="submit">{{ tr("Filtruj") }}</button>
+</form>
+<div class="panel">
+  <table>
+    <thead><tr><th>{{ tr("Kiedy") }}</th><th>{{ tr("Kto") }}</th><th>{{ tr("Co") }}</th><th>{{ tr("Akt") }}</th><th>{{ tr("Klucz") }}</th><th>{{ tr("Komputer") }}</th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr>
+        <td class="small">{{ e.created_at }}</td>
+        <td>{{ e.actor }}</td>
+        <td><code>{{ e.kind }}</code></td>
+        <td class="small">{% if e.act_eli %}<a href="/act/{{ e.act_eli }}">{{ e.act_eli }}</a>{% else %}—{% endif %}</td>
+        <td class="small mono">{{ e.key[:48] }}</td>
+        <td class="small mono">{{ e.origin[:8] }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("Brak wpisów.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small">
+    {% if page > 0 %}<a href="?akt={{ akt }}&uzytkownik={{ uzytkownik }}&rodzaj={{ rodzaj }}&strona={{ page - 1 }}">{{ tr("← nowsze") }}</a>{% endif %}
+    {% if more %}<a href="?akt={{ akt }}&uzytkownik={{ uzytkownik }}&rodzaj={{ rodzaj }}&strona={{ page + 1 }}">{{ tr("starsze →") }}</a>{% endif %}
+  </p>
+</div>
+{% endblock %}

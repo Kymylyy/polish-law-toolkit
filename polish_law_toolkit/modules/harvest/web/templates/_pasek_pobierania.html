@@ -1,0 +1,8 @@
+{# The bulk fetch's chip on the status strip (slot `status_chips`): its first
+   run waits for an answer only a person can give, asked on its own page. #}
+{% if status.harvest_question %}
+  <span class="chip" title="{{ tr("Pobieranie masowe nie zacznie pobierać tekstów, dopóki nie odpowiesz, czy dotychczasowe akty mają być ulubione.") }}">
+    <span class="badge warn">{{ tr("czeka na Ciebie") }}</span>
+{{ tr("Pobieranie masowe ma pytanie") }}
+<a class="small" href="/pobieranie">{{ tr("odpowiedz →") }}</a></span>
+{% endif %}

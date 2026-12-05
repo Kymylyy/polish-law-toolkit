@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Urwane cytaty — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+
+<h1>{{ tr("Urwane cytaty") }}</h1>
+<p class="stat-row"><span>{{ act.title[:80] }}</span></p>
+<p class="small muted">
+{{ tr("Cytat w „…”, którego druk nie zamknął, ukrywa nagłówki wszystkich następnych przepisów, więc program przerywa go na nagłówku własnego artykułu. Tu każdy taki cytat od pierwszego do ostatniego wiersza; nagłówki, które ukrył, są na górze.") }}
+</p>
+{% if left_open %}<div class="panel err"><p class="small" style="margin:0"><strong>{{ tr("Plik kończy się cytatem, którego nic nie zamyka") }}</strong> {{ tr("— to, co po nim, mogło nie zostać rozpoznane.") }}</p></div>{% endif %}
+
+{% for r in runs %}
+{% set first = r.first %}
+{% set frag = pdf_fragment({'page': first.page, 'line_y1': first.y1, 'line_x0': first.x0, 'source_text': first.text}) %}
+<details class="panel" id="cytat-{{ loop.index }}" {{ 'open' if r.record.held_back }}>
+  <summary>
+    <strong>s. {{ first.page }}</strong> {{ tr("— %(lines)s wierszy,", lines=r.record.lines) }}
+{% if r.record.held_back %}<span class="badge warn">{{ plural(r.record.held_back|length, "stłumiony nagłówek", "stłumione nagłówki", "stłumionych nagłówków") }}</span>
+    {% else %}<span class="badge ok">{{ tr("bez stłumionych nagłówków") }}</span>{% endif %}
+{{ tr("· przerwany na „%(w)s”", w=r.broken.text[:50]) }}
+</summary>
+  {% if r.record.held_back %}
+  <p class="small"><strong>{{ tr("Nagłówki, które cytat ukrył:") }}</strong>
+    {% for p, t in r.record.held_back[:8] %}<span class="mono">s. {{ p }}: {{ t.strip()[:50] }}</span>{{ '; ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  <p class="small"><a href="{{ nav.url('/pdf') ~ frag }}" target="_blank" rel="noopener">{{ tr("otwórz plik na pierwszym wierszu →") }}</a></p>
+  <table class="small">
+    {% for l in r.lines %}<tr><td>s. {{ l.page }}</td><td>{{ l.text }}</td></tr>{% endfor %}
+  </table>
+  {% if r.record.lines > r.lines|length %}<p class="small muted">{{ tr("Pokazano %(w)s wierszy.", w=r.lines|length) }}</p>{% endif %}
+</details>
+{% else %}
+<p class="muted">{{ tr("Żaden cytat nie został przerwany.") }}</p>
+{% endfor %}
+{% endblock %}

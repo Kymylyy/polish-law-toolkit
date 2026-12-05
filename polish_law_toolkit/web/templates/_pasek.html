@@ -1,0 +1,10 @@
+{# Pasek postępu zadania, które umie policzyć swoją pracę (`web.status.progress_of`).
+   Zadanie bez licznika nie dostaje paska - zostaje sam opis słowami. #}
+{% macro pasek(postep) %}
+{% if postep %}
+<div class="pasek" style="display:flex;align-items:center;gap:.6rem;margin:.25rem 0">
+  <progress value="{{ postep.done }}" max="{{ postep.total }}" style="flex:1;max-width:22rem;height:.9rem"></progress>
+  <span class="small mono">{{ postep.done }} z {{ postep.total }}{% if postep.unit %} {{ postep.unit }}{% endif %} ({{ postep.percent }}%)</span>
+</div>
+{% endif %}
+{% endmacro %}

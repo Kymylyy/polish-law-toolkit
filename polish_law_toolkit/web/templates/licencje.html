@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Licencje — Polskie prawo") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Licencje oprogramowania") }}</h1>
+<p class="small muted">
+{{ tr("Licencja jest własnością modułu, nie całego programu. Poniżej rdzeń i każdy moduł, który działa w tej instalacji, z jego licencją. Licencja obejmuje kod, nie teksty aktów prawnych: akty prawne i inne urzędowe dokumenty nie podlegają prawu autorskiemu (art. 4 pkt 2 ustawy o prawie autorskim i prawach pokrewnych), a dane pochodzą z") }} <a href="https://api.sejm.gov.pl/eli_pl.html" rel="noopener">{{ tr("API ELI Sejmu") }}</a>.
+</p>
+<table class="small">
+  <thead><tr><th>{{ tr("Część") }}</th><th>{{ tr("Licencja") }}</th></tr></thead>
+  <tbody>
+  {% for e in entries %}<tr><td><a href="#{{ e.key }}">{{ e.label }}</a></td><td>{{ e.license_label }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% for e in entries %}
+<section id="{{ e.key }}" style="margin-top:1.4rem">
+  <h2 style="margin-bottom:.2rem">{{ e.label }}</h2>
+  <p class="small muted" style="margin-top:0">{{ e.description }}</p>
+  <p class="small">{{ tr("© 2026 Mikołaj Kondej, Poznań. Licencja:") }}
+{% if e.license == "Apache-2.0" %}<strong>{{ tr("Apache 2.0") }}</strong>
+    (<a href="https://www.apache.org/licenses/LICENSE-2.0" rel="noopener">{{ tr("pełny tekst licencji") }}</a>{{ tr("): kod wolno używać, zmieniać i rozpowszechniać, także w produktach komercyjnych, pod warunkiem zachowania informacji o autorstwie (NOTICE) i oznaczenia zmian; oprogramowanie jest dostarczane bez gwarancji.") }}
+{% else %}<strong>{{ e.license_label }}</strong>{{ tr(": ten moduł nie jest nikomu licencjonowany.") }}{% endif %}
+  </p>
+  {% if e.text %}<details class="small"><summary>{{ tr("Plik LICENSE tej części") }}</summary><pre style="white-space:pre-wrap">{{ e.text }}</pre></details>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

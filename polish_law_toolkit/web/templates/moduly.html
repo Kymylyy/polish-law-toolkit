@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Moduły — Polskie prawo") }}{% endblock %}
+{% block content %}
+
+{% include "_ustawienia_zakladki.html" %}
+<h1>{{ tr("Moduły") }}</h1>
+<p class="lead">{{ tr("Program składa się z modułów: każdy dodaje jedną grupę funkcji. Podstawa działa zawsze, resztę włączysz albo wyłączysz tutaj. Ustawienie dotyczy wszystkich, którzy używają tej samej bazy.") }}</p>
+
+{% for name, why in broken.items() %}
+  <p class="panel err small">{{ tr("Moduł") }} <code>{{ name }}</code> {{ tr("jest uszkodzony i został pominięty, reszta działa: %(why)s", why=why) }}</p>
+{% endfor %}
+{% for r in running %}
+  <p class="panel small">{{ tr("Moduły zmienia teraz") }}
+<a href="/importy/{{ r.id }}">{{ tr("przebieg %(id)s", id=r.id) }}</a>.</p>
+{% endfor %}
+{% if not editable %}
+  <p class="panel small">
+{{ tr("Zmienia tu tylko administrator, więc to tylko podgląd. W terminalu:") }}
+<code>python -m polish_law_toolkit moduly [lista|zainstaluj|wlacz|wylacz|aktualizuj|usun-dane] &lt;nazwa&gt;</code>.
+  </p>
+{% endif %}
+
+{# A card per module, as the queue draws a job: name and state on top, what it does in words,
+   what it works with, the buttons.  The schema revisions ("c0015", "u0004") and the table
+   counts are for the one who maintains the database, so they sit folded at the bottom of the
+   card and of the page instead of filling two columns of the table. #}
+<section class="praca-rytm" id="modul-core">
+  <div class="gora">
+    <h3>{{ tr("Podstawa") }}</h3>
+    <span>{% if core == core_expected %}<span class="ok-text">{{ tr("● działa") }}</span>{% else %}<span class="warn-text">{{ tr("■ wymaga aktualizacji") }}</span>{% endif %}</span>
+  </div>
+  <p class="opis-pracy">{{ tr("Akty, kontrola i import. Działa zawsze, nie da się jej wyłączyć.") }}</p>
+  {% if core != core_expected %}<p class="small">{{ tr("Zaktualizuj w terminalu:") }} <code>python -m polish_law_toolkit migrate</code></p>{% endif %}
+  <details class="small muted"><summary>{{ tr("Dane techniczne") }}</summary>{{ tr("wersja schematu: kod %(core_expected)s, baza %(w)s", core_expected=core_expected, w=core or 'nie zainstalowano') }}</details>
+</section>
+{# `requires` and `enhances` pair a module's name with the state of that module; a sentence needs its name. #}
+{% set nazwy = {} %}{% for r in rows %}{% if r.state.module %}{% set _ = nazwy.update({r.state.name: r.state.module.label}) %}{% endif %}{% endfor %}
+{% for row in rows %}
+{% set st = row.state %}
+<section class="praca-rytm" id="modul-{{ st.name }}">
+  <div class="gora">
+    <h3>{{ st.module.label if st.module else st.name }}</h3>
+    <span><span class="{{ 'ok-text' if st.state == 'aktywny' else 'warn-text' }}">{{ '● ' if st.state == 'aktywny' else '■ ' }}{{ st.label }}</span></span>
+  </div>
+  <p class="opis-pracy">{% if st.module %}{{ st.module.description }}{% else %}<span class="warn-text">{{ tr("W bazie są dane tego modułu, ale brak jego kodu.") }}</span>{% endif %}</p>
+  {% if row.license %}<p class="small muted" style="margin:.2rem 0 .5rem">{{ tr("Licencja: %(license)s ·", license=row.license) }} <a href="/licencje">{{ tr("szczegóły") }}</a></p>{% endif %}
+  {% if row.requires or row.enhances %}
+  <p class="small muted" style="margin:.2rem 0 .5rem">
+    {% if row.requires %}{{ tr("Potrzebuje:") }} {% for n, _state in row.requires %}{{ nazwy.get(n, n) }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
+    {% if row.enhances %}{{ tr("Współpracuje z:") }} {% for n, _state in row.enhances %}{{ nazwy.get(n, n) }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
+  </p>
+  {% endif %}
+  <div class="akcje-rytm">
+    {% if editable %}
+      {% for action, label in row.offered %}
+        <form method="post" action="/ustawienia/moduly/{{ st.name }}/{{ action }}"
+              {% if action in ('zainstaluj', 'aktualizuj') %}onsubmit="return confirm('Najpierw powstanie kopia bazy. Kontynuować?');"{% elif action == 'wylacz' %}onsubmit="return confirm('Strony i automaty znikną, dane zostaną. Kontynuować?');"{% elif action == 'usun-dane' %}onsubmit="return confirm('Dane zostaną usunięte razem z tekstami modułu. Cofnąć można tylko z kopii bazy. Kontynuować?');"{% endif %}>
+          {% if action == 'usun-dane' %}
+            <input type="text" name="potwierdzenie" placeholder="wpisz: {{ st.name }}" size="10">
+          {% endif %}
+          {# Red only for what cannot be undone: switching off keeps the data and is undone by one click. #}
+          <button type="submit" class="{{ 'warn' if action == 'usun-dane' else 'ghost' if action == 'wylacz' else '' }}">{{ label }}</button>
+        </form>
+      {% endfor %}
+    {% else %}
+      {% for action, label in row.offered %}<code>moduly {{ action }} {{ st.name }}</code>{% endfor %}
+    {% endif %}
+  </div>
+  <details class="small muted" style="margin-top:.5rem"><summary>{{ tr("Dane techniczne") }}</summary>
+{{ tr("nazwa:") }} <span class="mono">{{ st.name }}</span> {{ tr("· wersja schematu: kod") }} <span class="mono">{{ st.expected or '—' }}</span>{{ tr(", baza") }} <span class="mono">{{ st.installed or 'nie zainstalowano' }}</span>
+    {% if st.changed_at %}{{ tr("· zmieniony %(w)s", w=st.changed_at | kiedy) }}{% if st.run_id %} (<a href="/importy/{{ st.run_id }}">{{ tr("przebieg %(run_id)s", run_id=st.run_id) }}</a>){% endif %}{% endif %}
+    {% if st.installed and st.expected and st.installed != st.expected %}<br>{{ tr("Wersje się różnią: moduł trzeba zaktualizować.") }}{% endif %}
+  </details>
+</section>
+{% endfor %}
+
+<details style="margin-top:1rem"><summary><strong>{{ tr("Tabele w bazie") }}</strong> <span class="small muted">{{ tr("— dla administratora") }}</span></summary>
+<p class="muted small">
+{{ tr("Liczby wierszy są przybliżone. „Usuń dane” kasuje te tabele i teksty zapisane przez moduł.") }}
+</p>
+{% for row in rows if row.tables %}
+  <p class="small"><strong>{{ row.state.module.label }}</strong>:
+    {% for name, count in row.tables %}<span class="mono">{{ name }}</span> (~{{ count }}){{ ', ' if not loop.last }}{% endfor %}
+  </p>
+{% endfor %}
+</details>
+
+{% endblock %}

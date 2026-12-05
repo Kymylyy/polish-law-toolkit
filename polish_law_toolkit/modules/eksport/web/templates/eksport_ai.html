@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Eksport dla AI — Polskie prawo") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Eksport dla AI") }}</h1>
+<p class="muted small">
+{{ tr("Teksty ujednolicone w formie dla programów i modeli AI. Teksty nie mają mocy urzędowej.") }}
+</p>
+
+<div class="panel">
+  <h2 style="margin-top:0">{{ tr("Przygotuj archiwum") }}</h2>
+  <p class="small muted">
+{{ tr("ZIP z folderem na każdy akt:") }} <span class="mono">{{ tr("tekst.md") }}</span> {{ tr("(do wklejenia modelowi),") }}
+<span class="mono">{{ tr("jednostki.jsonl") }}</span> {{ tr("(przepis w wierszu),") }} <span class="mono">{{ tr("akt.json") }}</span> {{ tr("(opis), a na wierzchu") }} <span class="mono">{{ tr("manifest.json") }}</span> {{ tr("(spis aktów i pól). Przygotowanie chwilę trwa; gotowe archiwum pojawi się niżej.") }}
+</p>
+  <form method="post" action="/eksport-ai">
+    <label class="small"><input type="checkbox" name="ulubione" value="1"> {{ tr("tylko ulubione") }}</label>
+    <div style="margin-top:.5rem">
+      <button type="submit">{{ tr("Przygotuj (Markdown i JSONL)") }}</button>
+      <button type="submit" name="tylko_jsonl" value="1" class="ghost">{{ tr("Przygotuj (tylko JSONL)") }}</button>
+    </div>
+  </form>
+
+  {% if exports %}
+  <table style="margin-top:1rem">
+    <thead><tr><th>{{ tr("Kiedy") }}</th><th>{{ tr("Stan") }}</th><th>{{ tr("Zawartość") }}</th><th></th></tr></thead>
+    <tbody>
+      {% for r in exports %}
+      <tr>
+        <td class="mono small">{{ (r.finished_at or r.started_at)[:16] }}</td>
+        <td class="small">
+          {% if r.status == 'ok' %}<span class="badge ok">{{ tr("gotowe") }}</span>
+          {% elif r.status == 'running' %}<span class="badge">{{ tr("w przygotowaniu") }}</span>
+          {% else %}{% set label, tone = run_status(r.status) %}
+          <span class="badge {{ tone }}">{{ label }}</span>{% endif %}
+        </td>
+        <td class="small muted">
+          {% set stats = r.stats_json | fromjson %}
+          {% if stats is mapping %}
+            {% if stats.get('aktów') is not none %}
+              {{ plural(stats['aktów'], "akt", "akty", "aktów") }}
+              {%- if stats.get('aktów gotowych') is not none %} {{ tr("(gotowe: %(n)s)", n=stats['aktów gotowych']) }}{% endif %}
+            {% endif %}
+            {% if stats.get('aktów z błędem') %}
+              · {{ plural(stats['aktów z błędem'], "akt z błędem", "akty z błędem", "aktów z błędem") }}
+            {% endif %}
+            {% if stats.get('rozmiar archiwum') %} · {{ stats['rozmiar archiwum'] | replace('.', ',') }}{% endif %}
+            {% if stats.get('uwaga') %}{{ stats['uwaga'] | capitalize }}.{% endif %}
+          {% endif %}
+        </td>
+        <td class="small">
+          {% if r.status == 'ok' and stats is mapping and stats.get('plik') %}
+            <a href="/eksport-ai/{{ r.id }}.zip">{{ tr("pobierz →") }}</a>
+          {% else %}
+            <a href="/importy/{{ r.id }}">{{ tr("szczegóły →") }}</a>
+          {% endif %}
+          {% if r.status not in ('running', 'suspended') %}
+          <form method="post" action="/eksport-ai/{{ r.id }}/usun"
+                style="display:inline; margin-left:.75rem"
+                onsubmit="return confirm('Usunąć archiwum?')">
+            <button type="submit" class="warn">{{ tr("usuń") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small muted" style="margin:1rem 0 0">{{ tr("Brak archiwów.") }}</p>
+  {% endif %}
+</div>
+{% endblock %}

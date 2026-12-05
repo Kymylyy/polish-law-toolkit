@@ -1,0 +1,62 @@
+{# What is happening right now, on every page.
+
+   Rendered from `request.state.status` by the layout rather than by each route,
+   for the same reason `_actnav.html` is: a page added later cannot forget it.
+   Also served on its own at `/stan`, which is what the poller in `base.html`
+   fetches - so the strip is built here and only here, rather than here and
+   again in JavaScript.
+
+   Silent when there is nothing to say, and absent from the static export.
+
+   One chip for the work, not one per job.  A chip per job said "w toku" three
+   times over an act's signature and nothing about what was being done to it -
+   and two of those three were not running at all, but queued behind the first
+   on `jobs.import_lock`.  The whole queue lives on `/zadania`; this says what
+   is happening now and how much is behind it.
+
+   A module's own kinds of "not moving" come in through the `status_chips`
+   slot, and `status.attention` is how it says it has something to show even
+   with nothing in the queue. #}
+{% if status and (status.working or status.queued or status.attention) %}
+<div class="statusbar" id="statusbar">
+  <div class="bar">
+    {# One sentence, not a row of capitals: what the program is doing, and how much is behind
+       it.  "W TOKU · … · 1 ZADANIE CZEKA" said the same thing three times in three registers. #}
+    {% if status.headline %}
+      {% set h = status.headline %}
+      <span class="chip" title="{{ h.detail }}">
+{{ tr("● Program pracuje:") }} <strong>{{ h.title }}</strong>{% if h.act and h.act | lower != h.title | lower %} — {{ h.act | adres }}{% endif %}
+        {% if h.postep %}<span class="muted">({{ h.postep.done }} z {{ h.postep.total }}{% if h.postep.unit %} {{ h.postep.unit }}{% endif %})</span>
+        {% elif h.progress %}<span class="muted">({{ h.progress }})</span>{% endif %}
+      </span>
+    {% elif status.alive %}
+      <span class="chip">{{ tr("● Program pracuje: %(w)s", w=plural(status.alive | length, "zadanie", "zadania", "zadań")) }}</span>
+    {% endif %}
+    {# Work whose process is gone: a terminal command killed halfway, a server
+       that fell over.  Its row still says 'running', and the strip used to
+       repeat "w toku" about it on every page until somebody stopped it. #}
+    {% if status.stale %}
+      {% set s0 = status.stale[0] %}
+      <span class="chip" title="{{ tr("Proces tego zadania nie działa już na tym komputerze ani na żadnym innym podłączonym do tej bazy. Zatrzymaj je w kolejce zadań, żeby zwolnić to, co trzyma.") }}">
+        <span class="badge">{{ tr("bez procesu") }}</span>
+        {% if status.stale | length == 1 %}<strong>{{ s0.title }}</strong> · <span class="muted">{{ tr("nic się nie dzieje — zatrzymaj w kolejce") }}</span>
+        {% else %}{{ plural(status.stale | length, "zadanie", "zadania", "zadań") }} <span class="muted">{{ tr("bez działającego procesu") }}</span>{% endif %}
+      </span>
+    {% endif %}
+
+    {% if status.queued_count %}
+      <span class="chip muted">{{ tr("· potem %(w)s", w=plural(status.queued_count, "zadanie czeka",
+          "zadania czekają", "zadań czeka")) }}</span>
+    {% endif %}
+
+    {% if status.working or status.queued_count %}
+      <span class="chip"><a class="small" href="/zadania">{{ tr("zobacz kolejkę →") }}</a></span>
+    {% endif %}
+
+    {# What the modules say beyond the queue: runs they paused, answers they
+       are waiting for, the state of a service they depend on.  Each fragment
+       decides for itself whether it has anything to show. #}
+    {% for fragment in fragments('status_chips') %}{% include fragment %}{% endfor %}
+  </div>
+</div>
+{% endif %}

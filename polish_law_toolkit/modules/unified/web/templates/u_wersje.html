@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% set base = nav.base %}
+{% block title %}{{ tr("Wersje — %(display_address)s", display_address=act.display_address) }}{% endblock %}
+{% block content %}
+{% set u = nav.u %}
+
+<h1>{{ tr("Wersje tekstu ujednoliconego") }}</h1>
+<p class="stat-row">
+  <span class="mono" title="{{ act.eli }}">{{ act.display_address or (act.eli | adres) }}</span>
+  <span>{{ plural(u.count, "wersja", "wersje", "wersji") }}</span>
+</p>
+<p class="small muted">
+{{ tr("Źródło zawsze podaje tekst pod tą samą nazwą pliku, więc o nowej wersji świadczy dopiero inny PDF. Program sprawdza źródło") }}{% if hours %} {{ tr("co %(w)s h", w=hours | liczba) }}{% endif %}
+{{ tr("i zachowuje każdy inny PDF. „Widziana u źródła” to okres, w którym źródło udostępniało tę wersję;") }} <strong>{{ tr("to nie jest data ogłoszenia") }}</strong> {{ tr("(dokładność = odstęp między sprawdzeniami).") }}
+</p>
+
+{% if not u.publications %}
+<div class="panel">
+  <p class="muted" style="margin:0">
+{{ tr("Brak wersji.") }} <a href="{{ nav.url('/zrodlo') }}">{{ tr("Sprawdź źródło →") }}</a>
+  </p>
+</div>
+{% else %}
+<div class="panel">
+<table>
+  <thead>
+    <tr><th>{{ tr("Wersja") }}</th><th>{{ tr("Widziana u źródła") }}</th><th>{{ tr("Rozmiar") }}</th><th>{{ tr("Odczyt") }}</th><th>{{ tr("Kontrola") }}</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for p in u.publications | reverse %}
+    {% set s = summaries.get(p.id) %}
+    <tr class="{{ 'here' if p.ordinal == u.ordinal }}">
+      <td><strong>{{ p.ordinal }}</strong>
+        {% if p.ordinal == u.current_ordinal %}<span class="badge ok">{{ tr("bieżąca") }}</span>{% endif %}
+        {# The digest tells versions apart for whoever compares files; a reader
+           only needs to know it is there, so it sits in the tooltip. #}
+        <div class="small muted" title="Suma SHA-256 pliku PDF: {{ p.sha256 }}">{{ tr("odcisk pliku") }}</div>
+      </td>
+      <td class="small">
+        {% for period in u.periods.get(p.id, []) %}
+          <div><span class="mono">{{ period.from_at[:16] | replace("T", " ") }}</span>
+            →
+            <span class="mono">{{ period.to_at[:16] | replace("T", " ") }}</span>
+            <span class="muted">({{ plural(period.checks, "sprawdzenie", "sprawdzenia", "sprawdzeń") }})</span></div>
+        {% endfor %}
+        {% if p.seen_estimated %}<div class="muted">{{ tr("data odczytu (wersja była w programie, zanim zaczęto sprawdzać źródło)") }}</div>{% endif %}
+        {% if p.eli_change_date %}<div class="muted">{{ tr("zmiana aktu w ELI:") }} <span class="mono">{{ p.eli_change_date[:10] }}</span></div>{% endif %}
+      </td>
+      <td class="small mono">{{ p.byte_size | rozmiar }}</td>
+      <td class="small">
+        {% if p.text_id %}
+          {{ plural(s.units if s else 0, "jednostka", "jednostki", "jednostek") }}
+        {% else %}
+          <span class="badge warn">{{ tr("czeka na odczyt") }}</span>
+          {% if p.read_error %}<div class="err">{{ p.read_error }}</div>{% endif %}
+        {% endif %}
+      </td>
+      <td class="small">
+        {% if p.text_id %}
+          {% if s and s.open %}<span class="badge warn">{{ tr("%(open)s do przejrzenia", open=s.open) }}</span>{% else %}<span class="badge ok">{{ tr("bez uwag") }}</span>{% endif %}
+        {% else %}—{% endif %}
+      </td>
+      <td class="small">
+        {% if p.text_id %}<a href="{{ nav.base }}?wersja={{ p.ordinal }}">{{ tr("czytaj →") }}</a>
+          · <a href="{{ nav.base }}/kontrola?wersja={{ p.ordinal }}">{{ tr("kontrola") }}</a>{% endif %}
+        {% if has_file[p.id] %}· <a href="{{ nav.base }}/wersje/{{ p.ordinal }}/pdf">{{ tr("PDF") }}</a>{% endif %}
+        {% if p.text_id and has_file[p.id] %}· <a href="{{ nav.base }}/eksport?wersja={{ p.ordinal }}">{{ tr("eksport") }}</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

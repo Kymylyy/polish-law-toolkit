@@ -1,0 +1,21 @@
+# Runtime
+pdfplumber>=0.11        # PDF layout: characters with font size and position
+langgraph>=1.0          # the import pipeline
+fastapi>=0.115          # browsing interface
+uvicorn>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9  # the import form on the index page
+pypdfium2>=4.0          # the independent second reading of each PDF (verify.independent)
+Pillow>=10.0            # the page bitmaps of the visual check (polish_law_toolkit.visual), PNG for the page view
+numpy>=1.26             # ink coverage over those bitmaps
+sqlalchemy>=2,<3        # the engine and its connection pool (queries are plain SQL over psycopg)
+alembic>=1.13,<2        # the schema: polish_law_toolkit/db/migrations
+psycopg[binary]>=3.2    # the PostgreSQL driver
+pypdf>=5.0              # the boxes on omitted lines in the source PDF (polish_law_toolkit.pdf.highlight); also cuts test fixtures
+python-dotenv>=1.0      # the database address from .env, never into os.environ
+truststore>=0.9; python_version >= "3.10" and sys_platform != "win32"  # the OS certificate store, for networks that re-sign HTTPS (polish_law_toolkit/__init__.py)
+
+opentelemetry-api>=1.45,<1.46  # 1.46 breaks fastapi 0.165 (every page answers 500: get_logger() takes 1 positional argument); 1.45.x works
+
+# Development
+pytest>=8.0
