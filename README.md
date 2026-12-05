@@ -21,6 +21,15 @@ source (ELI API, PDF)  →  download  →  extraction  →  PostgreSQL  →  exp
 > Monitor Polski are binding. The program checks its own reading, but whether the
 > result is faithful is for a person to decide by comparing it with the PDF.
 
+## Ready-made texts
+
+If you only want the texts, not the software: the repository
+[**polish-law**](https://github.com/MikolajKondej/polish-law) holds Polish legal acts
+already downloaded and read by this toolkit (the consolidated texts are under `unified/`),
+refreshed daily by GitHub Actions. This repository, `polish-law-toolkit`, is the software
+that produces them; bugs in the reading of a text belong here, and the texts and their
+refresh belong there.
+
 ## What it is for
 
 For people who want Polish law as data rather than as PDFs: researchers, developers,
