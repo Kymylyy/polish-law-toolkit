@@ -58,11 +58,11 @@ jobs:
       - name: Budowa danych statycznych
         run: |
           start=$(date +%s)
-          python -m polish_law_toolkit dane budowa --lista /tmp/lista.txt --do dane-statyczne
+          python -m polish_law_toolkit dane budowa --lista /tmp/lista.txt --do dane-statyczne/unified
           echo "czas budowy: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
-          du -sh dane-statyczne | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sh dane-statyczne/unified | tee -a "$GITHUB_STEP_SUMMARY"
           find dane-statyczne -type f | wc -l
-          head -30 dane-statyczne/llms.txt
+          head -30 dane-statyczne/unified/llms.txt
       - name: Zrzut bazy (stan na kolejny przebieg)
         run: |
           sudo apt-get install -y -qq postgresql-client >/dev/null
