@@ -13,6 +13,8 @@ Now the second wording is a sibling with the same number, told apart by its
 
 from __future__ import annotations
 
+import pytest
+
 from conftest import LADDER, build, line
 
 
@@ -75,6 +77,45 @@ def test_a_bracket_that_spans_several_provisions_marks_every_one_of_them():
     ], LADDER)
     assert [(u.number, u.bracket) for u in sections(root)] == [
         ("1", ""), ("2", "traci_moc"), ("3", "traci_moc"), ("4", "traci_moc"), ("5", "")]
+
+
+@pytest.mark.parametrize(("heading", "title", "bracket"), [
+    ("< Rozdział 11", "Skład VAT i procedura składu VAT", "wejdzie_w_zycie"),
+    ("Rozdział 11", "<Skład VAT i procedura składu VAT", "wejdzie_w_zycie"),
+    ("Rozdział 11", "[Przemieszczenie towarów w procedurze magazynu", "traci_moc"),
+])
+def test_a_bracket_in_front_of_a_chapter_marks_every_article_under_it(heading, title, bracket):
+    """The VAT act's chapter 11 (art. 138k-138za) opens with "< Rozdział 11"
+    and is closed by the ">" ending its last point; its articles used to be
+    filed as wording in force."""
+    closer = ">" if bracket == "wejdzie_w_zycie" else "]"
+    root = build([
+        line(244, "Rozdział 10", centered=True),
+        line(200, "Przepisy dotychczasowe", centered=True),
+        line(97.0, "Art. 1. Zwykły."),
+        line(244, heading, centered=True),
+        line(200, title, centered=True),
+        line(97.0, "Art. 2. 1. Pierwszy z rozdziału."),
+        line(97.0, "2. Drugi z rozdziału."),
+        line(97.0, f"Art. 3. Ostatni z rozdziału.{closer}"),
+        line(244, "Rozdział 12", centered=True),
+        line(200, "Przepisy dalsze", centered=True),
+        line(97.0, "Art. 4. Zwykły."),
+    ], LADDER)
+    assert [(u.number, u.bracket) for u in root.walk() if u.unit_type == "article"] == [
+        ("1", ""), ("2", bracket), ("3", bracket), ("4", "")]
+    assert [(u.number, u.bracket) for u in root.children] == [("10", ""), ("11", bracket), ("12", "")]
+    assert [u.bracket for u in sections(root, "art. 2")] == [bracket, bracket]
+
+
+def test_a_raised_index_after_a_heading_number_is_not_a_bracket():
+    """The KC's `Tytuł VI[1]`: the "[1]" is the title's number, not a span."""
+    root = build([
+        line(244, "Tytuł VI[1]", centered=True),
+        line(200, "Umowa o świadczenie usług", centered=True),
+        line(97.0, "Art. 1. Zwykły."),
+    ], LADDER)
+    assert [u.bracket for u in root.walk() if u is not root] == ["", ""]
 
 
 def test_a_repeated_number_without_the_bracket_is_still_turned_down():

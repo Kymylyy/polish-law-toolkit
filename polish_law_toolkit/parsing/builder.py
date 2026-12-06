@@ -870,10 +870,24 @@ class TreeBuilder:
             page_to=line.page,
             content_level=0,
         )
+        self._inherit_span(unit)
         self.current.children.append(unit)
         self.stack.append(unit)
         self._seen_unit = True
         return unit
+
+    def _bracket_heading(self, unit: Unit, text: str) -> None:
+        """Open the span a bracket in front of a heading opens.
+
+        Kancelaria Sejmu brackets a whole chapter, not one provision: the VAT
+        act's chapter 11 is printed "< Rozdział 11" / "Skład VAT i procedura
+        składu VAT", with the ">" only at the end of art. 138za, its last
+        provision.  The bracket was kept on the heading's title and nowhere
+        else, so art. 138k-138za were filed as wording in force.  The heading
+        opens the span now, exactly as a bracketed marker does.
+        """
+        if text and text[0] in _LOSING_OR_GAINING_FORCE:
+            self._open_span(text[0], unit)
 
     # ------------------------------------------------------------------- feed
 
@@ -1087,6 +1101,9 @@ class TreeBuilder:
                 unit_type, number, rest = head
                 if not (number == "" and self._awaiting_heading is not None):
                     unit = self._open_heading(unit_type, number, line)
+                    # Read as the heading is stored: "Tytuł VI[1]" has a raised
+                    # index after its number, not a bracket in front of its title.
+                    self._bracket_heading(unit, prefix + superscript_indices(rest))
                     if rest:
                         unit.heading = prefix + superscript_indices(rest)
                         self._awaiting_heading = None
@@ -1109,6 +1126,8 @@ class TreeBuilder:
         if self._awaiting_heading is not None and (line.centered or line.bold):
             if not match_marker(text, allow_section=False, allow_letter=False):
                 head_unit = self._awaiting_heading
+                if not head_unit.heading and not self._heading_prefix:
+                    self._bracket_heading(head_unit, text)
                 head_unit.heading = (
                     f"{head_unit.heading} {text}".strip() if head_unit.heading
                     else self._heading_prefix + text
