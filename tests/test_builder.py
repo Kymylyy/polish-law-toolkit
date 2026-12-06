@@ -883,6 +883,42 @@ def test_a_numberless_part_heading_still_opens_when_nothing_awaits_a_title():
     assert [(c.unit_type, c.number) for c in root.children] == [("part", "OGÓLNA")]
 
 
+def test_a_named_part_under_a_book_awaiting_its_title_is_that_title():
+    """The Kodeks cywilny sets `KSIĘGA PIERWSZA` over `CZĘŚĆ OGÓLNA`.  Read as
+    a część of its own - ranked above a księga - it left księga pierwsza
+    without a title and took księgi II-IV in under it: art. 415 was filed
+    under `cz_OGÓLNA/ks_TRZECIA`."""
+    root = build([
+        line(250, "KSIĘGA PIERWSZA", centered=True),
+        line(250, "CZĘŚĆ OGÓLNA", centered=True),
+        line(97, "Art. 1. Kodeks niniejszy reguluje stosunki cywilnoprawne."),
+        line(250, "KSIĘGA TRZECIA", centered=True),
+        line(250, "ZOBOWIĄZANIA", centered=True),
+        line(97, "Art. 415. Kto z winy swej wyrządził drugiemu szkodę."),
+    ])
+    heads = [(c.unit_type, c.number, c.heading) for c in root.children]
+    assert heads == [("book", "PIERWSZA", "CZĘŚĆ OGÓLNA"), ("book", "TRZECIA", "ZOBOWIĄZANIA")]
+    assert [c.label for c in root.children[1].children] == ["Art. 415"]
+
+
+def test_named_parts_with_no_book_above_them_are_parts():
+    """Without a księga waiting for its title the reading above does not
+    apply: `CZĘŚĆ OGÓLNA` and `CZĘŚĆ SZCZEGÓLNA` of the Kodeks karny stay the
+    two parts at the top of the tree."""
+    root = build([
+        line(250, "CZĘŚĆ OGÓLNA", centered=True),
+        line(244, "Rozdział I", centered=True),
+        line(200, "Zasady odpowiedzialności karnej", centered=True),
+        line(97, "Art. 1. § 1. Odpowiedzialności karnej podlega ten tylko."),
+        line(250, "CZĘŚĆ SZCZEGÓLNA", centered=True),
+        line(244, "Rozdział XVI", centered=True),
+        line(200, "Przestępstwa przeciwko pokojowi", centered=True),
+        line(97, "Art. 117. § 1. Kto wszczyna lub prowadzi wojnę napastniczą."),
+    ])
+    assert [(c.unit_type, c.number) for c in root.children] == [
+        ("part", "OGÓLNA"), ("part", "SZCZEGÓLNA")]
+
+
 def test_a_chapter_number_with_two_suffix_letters_is_its_number():
     """`Rozdział 1aa` of the excise act was stored as a chapter with no
     number and the title "1aa"; `DZIAŁ IVFA` of the KPC the same way."""

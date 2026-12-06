@@ -43,4 +43,4 @@ _use_system_trust_store()
 #: read by an older parser can be told apart from one read by this one; see
 #: `polish_law_toolkit reparse` and the `line_order`/`line_accounting` checks, which
 #: point there when this has moved on since a text was last imported.
-PARSER_VERSION = "2.18.0"
+PARSER_VERSION = "2.19.0"

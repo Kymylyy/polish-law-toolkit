@@ -41,6 +41,7 @@ from ..text import QuoteSpan, quote_span_step, superscript_indices
 from .markers import (
     ANNEX_RE,
     CONTENT_LEVEL,
+    ORDINAL_WORDS,
     UNIT_RANK,
     Marker,
     OwnArticleColumn,
@@ -1047,7 +1048,11 @@ class TreeBuilder:
             head, prefix = _match_bracketed_heading(text)
             if head and not match_marker(text, allow_section=False, allow_letter=False):
                 unit_type, number, rest = head
-                if not (number == "" and self._awaiting_heading is not None):
+                names_the_book = (unit_type == "part"
+                                  and ORDINAL_WORDS.get(number.upper()) == 0
+                                  and self._awaiting_heading is not None
+                                  and self._awaiting_heading.unit_type == "book")
+                if not (number == "" and self._awaiting_heading is not None) and not names_the_book:
                     unit = self._open_heading(unit_type, number, line)
                     if rest:
                         unit.heading = prefix + superscript_indices(rest)
@@ -1065,6 +1070,10 @@ class TreeBuilder:
                 # numberless część at the top of the tree, with every chapter
                 # of the część ogólna under it, and a numberless dział inside
                 # rozdział 9 - leaving both real headings without a title.
+                # The same goes for a część named rather than numbered under a
+                # księga: the Kodeks cywilny sets `KSIĘGA PIERWSZA` over
+                # `CZĘŚĆ OGÓLNA`, and as a część - ranked above a księga - it
+                # took księgi II-IV in under it.
 
         # The title itself is set bold, which is what identifies it when it is
         # long enough to fill the measure and so is not visibly centred.
