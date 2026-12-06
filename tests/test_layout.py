@@ -69,6 +69,19 @@ def test_an_index_set_as_plain_raised_digits_stays_an_index_not_part_of_the_numb
     assert refs == ()
 
 
+def test_a_raised_index_carrying_a_letter_stays_an_index_too():
+    """The Family Code raises `2a` whole over art. 99; welded on, art. 99²ᵃ
+    read as art. 992a, and every article after it up to 112 was swallowed."""
+    chars = (
+        [char(c, 10 + 6 * i) for i, c in enumerate("Art. 99")]
+        + [char(c, 52 + 4 * i, size=8.0, top=98.5) for i, c in enumerate("2a")]
+        + [char(".", 60)]
+    )
+    text, refs, _lead = run(chars)
+    assert text == "Art. 99[2a]."
+    assert refs == ()
+
+
 def test_space_set_in_the_small_face_after_an_index_is_kept():
     """"art. 477" + "[8] " + "§" - the space belongs to the raised run."""
     chars = (

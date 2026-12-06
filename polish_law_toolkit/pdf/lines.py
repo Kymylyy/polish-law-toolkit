@@ -1037,7 +1037,10 @@ def _render_line(chars: list[dict], base_size: float) -> tuple[str, tuple[int, .
             # bare they weld onto the number they belong to - `art. 125` and a
             # raised `1` came out as `art. 1251` - which is a different
             # article and, in an act that changes another, a provision that is not there.
-            if re.fullmatch(r"\d{1,3}", run_text):
+            # The index may carry a letter of its own, raised with it: the
+            # Family Code's art. 99²ᵃ is `99` and a raised `2a`, which read as
+            # `art. 992a` and swallowed every article after it up to art. 112.
+            if re.fullmatch(r"\d{1,3}[a-z]{0,2}", run_text):
                 run_text = f"[{run_text}]"
             out.append(run_text)
             if trailing_space:
