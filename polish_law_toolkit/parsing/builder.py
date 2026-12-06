@@ -155,10 +155,12 @@ LEGEND_HANG = 5.0
 #: What a consolidated text prints where a provision has been repealed, in
 #: every gender and in the plural a repealed *range* is written in.  Reading it
 #: is the only way the parser can know: a PDF carries no status of its own, and
-#: an act that prints "(uchylony)" is saying exactly that.  `(pominięty)` is
+#: an act that prints "(uchylony)" is saying exactly that.  "(utracił moc)" says
+#: it too: a provision a judgment of the Constitutional Tribunal struck down (k.c.
+#: art. 418) is no longer in force, only not by an amending act.  `(pominięty)` is
 #: deliberately not here - a provision omitted from this consolidated text has
 #: not been repealed, it is simply not reprinted.
-REPEALED_RE = re.compile(r"^\(\s*(?:uchylon|skreślon)\w*\s*\)", re.I)
+REPEALED_RE = re.compile(r"^\(\s*(?:(?:uchylon|skreślon)\w*|utraci\w*\s+moc)\s*\)", re.I)
 
 #: The signature an act is published under - "Prezydent Rzeczypospolitej
 #: Polskiej: A. Duda", or in an act of the PRL the chairman and secretary of

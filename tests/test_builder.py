@@ -580,6 +580,23 @@ def test_a_punkt_printed_as_repealed_is_recorded_as_repealed():
     assert find(root, "ust. 1 pkt 4g").status == "in_force"
 
 
+def test_a_provision_that_lost_its_force_is_recorded_as_repealed():
+    """A provision a judgment of the Constitutional Tribunal struck down prints
+    "(utracił moc)" (k.c. art. 418) - no longer in force, just as "(uchylony)"
+    is.  "(pominięty)" still is not: that one is only left out of this
+    consolidated text."""
+    root = build([
+        line(97, "Art. 417. Za szkodę odpowiada Skarb Państwa."),
+        line(97, "Art. 418. (utracił moc)"),
+        line(97, "Art. 419. (pominięty)"),
+        line(97, "Art. 420–421. (utraciły moc)"),
+    ])
+    gone = [u.number for u in root.walk() if u.status == "repealed"]
+    assert gone == ["418", "420–421"]
+    assert find(root, "art. 419").status == "in_force"
+    assert find(root, "art. 417").status == "in_force"
+
+
 def test_the_punkt_after_a_range_still_opens():
     """`ł` is U+0142, so a naive comparison sorts it after `z` and closes the
     enumeration on the spot - 4m, 4n and 4o would be dropped in silence."""
