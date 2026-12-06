@@ -16,16 +16,19 @@ source (ELI API, PDF)  →  download  →  extraction  →  PostgreSQL  →  exp
 ```
 
 > **No official force.** This is a tool for reading and processing, not a source of
-> law. The program reads the text of an act from the PDF of the consolidated text and may
-> be wrong. Only the texts published in the Journal of Laws (Dziennik Ustaw) and the
-> Monitor Polski are binding. The program checks its own reading, but whether the
-> result is faithful is for a person to decide by comparing it with the PDF.
+> law. The texts it works on are the **current consolidated texts (*tekst ujednolicony*)
+> prepared by the Chancellery of the Sejm — unofficial**: they are a convenience, not the
+> official consolidated text (*tekst jednolity*) announced by the competent authority. The
+> program reads each text from its PDF and may be wrong. Only the texts published in the
+> Journal of Laws (Dziennik Ustaw) and the Monitor Polski are binding. The program checks its
+> own reading, but whether the result is faithful is for a person to decide by comparing it
+> with the PDF.
 
 ## Ready-made texts
 
 If you only want the texts, not the software: the repository
 [**polish-law**](https://github.com/MikolajKondej/polish-law) holds Polish legal acts
-already downloaded and read by this toolkit (the consolidated texts are under `unified/`),
+already downloaded and read by this toolkit (the current, unofficial consolidated texts — *teksty ujednolicone* prepared by the Chancellery of the Sejm — are under `unified/`),
 refreshed daily by GitHub Actions. This repository, `polish-law-toolkit`, is the software
 that produces them; bugs in the reading of a text belong here, and the texts and their
 refresh belong there.
@@ -35,9 +38,10 @@ refresh belong there.
 For people who want Polish law as data rather than as PDFs: researchers, developers,
 authors of legal tools and of language-model applications.
 
-The Chancellery of the Sejm publishes the consolidated text of an act (the current
-wording with all amendments) only as a PDF, which is hard to quote, search and
-process. `polish_law_toolkit`:
+The Chancellery of the Sejm prepares and publishes the consolidated text of an act
+(*tekst ujednolicony*: the current wording with all amendments; unofficial, not to be
+confused with the official *tekst jednolity*) only as a PDF, which is hard to quote,
+search and process. `polish_law_toolkit`:
 
 * downloads an act and its consolidated text from the ELI API,
 * reads the PDF and splits the text into editorial units following the rules of Polish
