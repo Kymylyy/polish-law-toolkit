@@ -23,6 +23,11 @@ from contextvars import ContextVar
 from pathlib import Path
 
 DEFAULT = "pl"
+#: The language a request is drawn in when nobody chose one.  `DEFAULT` is the
+#: language the source is written in (a text is its own key), and stays "pl"; this
+#: is what a person sees first.  A publication of the source tree writes "en" here
+#: (`publication.build`), and `POLISH_LAW_TOOLKIT_LANGUAGE` overrides either.
+SHIPPED_LANGUAGE = "en"
 #: The languages the interface can be drawn in, with the name each calls itself.
 LANGUAGES = {"pl": "Polski", "en": "English"}
 COOKIE = "jezyk"
@@ -51,9 +56,17 @@ def load(lang: str, *, refresh: bool = False) -> dict[str, str]:
     return _catalogs[lang]
 
 
+def initial() -> str:
+    """The language for somebody who has not chosen: the environment's, else the shipped one."""
+    from .config import setting_from_environment
+
+    wanted = setting_from_environment("POLISH_LAW_TOOLKIT_LANGUAGE").strip().lower()
+    return wanted if wanted in LANGUAGES else SHIPPED_LANGUAGE
+
+
 def choose(requested: str | None) -> str:
-    """The language to draw a request in; anything unknown is the default."""
-    return requested if requested in LANGUAGES else DEFAULT
+    """The language to draw a request in; anything unknown is the one a newcomer gets."""
+    return requested if requested in LANGUAGES else initial()
 
 
 def tr(text: str, /, **values: object) -> str:

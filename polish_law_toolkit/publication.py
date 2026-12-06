@@ -77,6 +77,13 @@ PUBLIC_README = "README.public.md"
 #: metadata and GitHub look for it.
 CORE_LICENSE = "polish_law_toolkit/LICENSE"
 
+#: The public copy greets a newcomer in English: the language the interface is first
+#: drawn in is a line of `i18n.py` that this publication rewrites (the source's own
+#: language, which is the key of every text, stays Polish).
+LANGUAGE_FILE = "polish_law_toolkit/i18n.py"
+SOURCE_LANGUAGE_LINE = 'SHIPPED_LANGUAGE = "pl"'
+PUBLIC_LANGUAGE_LINE = 'SHIPPED_LANGUAGE = "en"'
+
 
 def _module_document(name: str) -> bool:
     """A module's own README or `docs/`: documents stay out of the public
@@ -274,7 +281,14 @@ def build(dest: Path, without: Iterable[str], *, revision: str | None = "HEAD",
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             with tar.extractfile(member) as source, open(target, "wb") as out:
-                shutil.copyfileobj(source, out)
+                if member.name == LANGUAGE_FILE:
+                    text = source.read().decode("utf-8")
+                    if SOURCE_LANGUAGE_LINE not in text:
+                        raise PublicationError(
+                            f"{LANGUAGE_FILE} nie ma wiersza {SOURCE_LANGUAGE_LINE}, który publikacja zamienia.")
+                    out.write(text.replace(SOURCE_LANGUAGE_LINE, PUBLIC_LANGUAGE_LINE, 1).encode("utf-8"))
+                else:
+                    shutil.copyfileobj(source, out)
             os.chmod(target, member.mode & 0o777 or 0o644)
             written.append(name)
     # Beside the package's own copy, which the package metadata names.
